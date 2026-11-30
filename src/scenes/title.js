@@ -25,7 +25,7 @@ export class Title extends Phaser.Scene {
     const t1 = txt(this, w / 2, cy, '슬라임', 76, '#9ee6c4', { stroke: INK, st: 10 });
     const t2 = txt(this, w / 2, cy + 78, '파티', 84, '#ff8fab', { stroke: INK, st: 10 });
     [t1, t2].forEach((t, i) => this.tweens.add({ targets: t, angle: i ? 3 : -3, y: t.y - 6, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut', delay: i * 300 }));
-    txt(this, w / 2, cy + 142, '10분만 버텨라, 삐약이!', 22, INK);
+    txt(this, w / 2, cy + 142, '5분만 버텨라, 삐약이!', 22, INK);
 
     const chick = this.add.image(w / 2, h * 0.53, 'chick').setScale(TS * 2.6).setDepth(h);
     this.tweens.add({ targets: chick, y: chick.y - 14, scaleY: TS * 2.75, yoyo: true, repeat: -1, duration: 520, ease: 'Sine.easeInOut' });

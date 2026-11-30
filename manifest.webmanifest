@@ -1,7 +1,7 @@
 {
   "name": "슬라임 파티",
   "short_name": "슬라임 파티",
-  "description": "10분만 버텨라, 삐약이! 몰려오는 슬라임을 물리치는 서바이벌 게임",
+  "description": "5분만 버텨라, 삐약이! 몰려오는 슬라임을 물리치는 서바이벌 게임",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -1,6 +1,8 @@
 // 게임 밸런스 데이터. 숫자를 바꾸려면 여기만 고치면 된다.
 
-export const CLEAR_TIME = 600;          // 10분 버티면 클리어
+export const CLEAR_TIME = 300;          // 5분 버티면 클리어
+// 템포: 시간에 따라 세지는 값들은 PACE배 빠르게 흐른다 (예전 10분 흐름을 5분에 압축)
+export const PACE = 2;
 
 export const ENEMIES = {
   mint:  { tex: 'slime_mint',  r: 12, hp: 8,   speed: 52, dmg: 7,  xp: 1, color: 0x9ee6c4 },
@@ -10,15 +12,16 @@ export const ENEMIES = {
 };
 
 export const BOSSES = [
-  { at: 180, name: '대왕 슬라임', tex: 'boss1', r: 44, hp: 900,  speed: 46, dmg: 18, slam: 22, color: 0x8edfb8 },
-  { at: 360, name: '보라 대왕 슬라임', tex: 'boss2', r: 48, hp: 2600, speed: 50, dmg: 22, slam: 28, color: 0xb39cff },
-  { at: 540, name: '슬라임 킹', tex: 'boss3', r: 54, hp: 6000, speed: 54, dmg: 26, slam: 34, color: 0xffd56b },
+  { at: 90,  name: '대왕 슬라임', tex: 'boss1', r: 44, hp: 900,  speed: 46, dmg: 18, slam: 22, color: 0x8edfb8 },
+  { at: 180, name: '보라 대왕 슬라임', tex: 'boss2', r: 48, hp: 2600, speed: 50, dmg: 22, slam: 28, color: 0xb39cff },
+  { at: 270, name: '슬라임 킹', tex: 'boss3', r: 54, hp: 6000, speed: 54, dmg: 26, slam: 34, color: 0xffd56b },
 ];
 
 // 슬라임 떼가 주인공을 빙 둘러싸고 몰려오는 시각(초)
-export const SWARMS = [90, 270, 450];
+export const SWARMS = [45, 135, 225];
 
 export function spawnWeights(t) {
+  t *= PACE;
   return [
     ['mint', 10],
     ['grape', t > 40 ? 6 : 0],
@@ -26,10 +29,10 @@ export function spawnWeights(t) {
     ['berry', t > 300 ? 2 + t / 200 : 0],
   ];
 }
-export const spawnRate = (t) => Math.min(0.8 + t / 30, 16);       // 초당 등장 수
-export const maxEnemies = (t) => Math.min(40 + t * 0.5, 260);     // 동시에 있을 수 있는 수
-export const hpScale = (t) => 1 + (t / 60) * 0.32 + Math.pow(t / 60, 2) * 0.03;
-export const xpNeed = (lv) => Math.round(3 + lv * 2.5 + lv * lv * 0.35);
+export const spawnRate = (t) => Math.min(1.2 + t * PACE / 30, 16); // 초당 등장 수
+export const maxEnemies = (t) => Math.min(40 + t * PACE * 0.5, 260); // 동시에 있을 수 있는 수
+export const hpScale = (t) => { const m = t * PACE / 60; return 1 + m * 0.32 + m * m * 0.03; };
+export const xpNeed = (lv) => Math.round((3 + lv * 2.5 + lv * lv * 0.35) / PACE);   // 같은 시간에 PACE배 자주 레벨 업
 
 // 무기: stats는 레벨별로 바뀌는 값만 적고, 앞 레벨 값을 이어받는다
 export const WEAPONS = {

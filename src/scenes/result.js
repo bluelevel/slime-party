@@ -21,7 +21,7 @@ export class Result extends Phaser.Scene {
     const title = txt(this, px, top + 52, r.won ? '클리어!' : '쓰러졌어요…', 42, r.won ? '#ffd84a' : '#ff8fab', { stroke: INK, st: 8 });
     title.setScale(0.4);
     this.tweens.add({ targets: title, scale: 1, duration: 420, ease: 'Back.easeOut' });
-    txt(this, px, top + 98, r.won ? '삐약이가 10분을 버텼어요!' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
+    txt(this, px, top + 98, r.won ? '삐약이가 5분을 버텼어요!' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
 
     const rows = [
       ['버틴 시간', fmtTime(r.time), r.newTime],

@@ -87,7 +87,7 @@ fs.mkdirSync(out, { recursive: true });
   }
 
   if (mode === 'boss') {
-    await p.goto(BASE + '/?debug&play&t=172&lv=3&god');
+    await p.goto(BASE + '/?debug&play&t=82&lv=3&god');
     await wait(1500);
     for (let i = 0; i < 12; i++) {
       await steer(1500);
@@ -101,7 +101,7 @@ fs.mkdirSync(out, { recursive: true });
 
   if (mode === 'late') {
     // 후반 물량과 프레임, 그리고 그대로 서 있다가 쓰러지는 흐름
-    await p.goto(BASE + '/?debug&play&t=470&lv=4');
+    await p.goto(BASE + '/?debug&play&t=235&lv=4');
     await wait(1500);
     for (let i = 0; i < 6; i++) { await steer(2500); while (await pickCard(1)); }
     await shot('06-late');
@@ -115,7 +115,7 @@ fs.mkdirSync(out, { recursive: true });
     await wait(800);
     await shot('07-result');
     console.log('end:', JSON.stringify(await state()));
-    await p.mouse.click(206, 915 / 2 + 260 - 98);  // 한 판 더
+    await p.mouse.click(206, 915 / 2 + 280 - 84);  // 한 판 더 (결과 창 높이 560, 버튼은 아래에서 84)
     await wait(1200);
     console.log('again:', JSON.stringify(await state()));
   }
@@ -248,7 +248,7 @@ fs.mkdirSync(out, { recursive: true });
       save.data.bestRun = { time: 120, kills: 999, level: 5, won: false };
       await Net.upload();
       out.push([(await Net.getDoc(Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
-      out.push([mine.name.length <= 10 && mine.time <= 600 && Number.isInteger(mine.kills) && Number.isInteger(mine.level), '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 10분 이하, 정수)']);
+      out.push([mine.name.length <= 10 && mine.time <= 300 && Number.isInteger(mine.kills) && Number.isInteger(mine.level), '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 5분 이하, 정수)']);
       await Net.signOut();
       save.data.bestRun = null; save.data.sent = {};
       return out;

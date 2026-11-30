@@ -2,6 +2,7 @@
 // SDK는 vendor/firebase 에 같이 배포하고, 게임이 뜬 뒤 뒤늦게 불러온다.
 // 기록은 scores/{uid} 문서 하나에 그 사람의 최고 판만 둔다. 점수 = 버틴 초 × 100000 + 처치 수
 import { save } from './ui.js';
+import { CLEAR_TIME } from './data.js';
 
 const CONFIG = {
   apiKey: 'AIzaSyBHHDZS6syd1KQkp6KvXol58fwqh2S1Pmc',
@@ -12,7 +13,7 @@ const CONFIG = {
   appId: '1:576132326345:web:7784b03cac007fd61bbe18',
 };
 const V = '../vendor/firebase/';
-export const scoreOf = (run) => Math.floor(Math.min(run.time, 600)) * 100000 + Math.min(run.kills, 99999);
+export const scoreOf = (run) => Math.floor(Math.min(run.time, CLEAR_TIME)) * 100000 + Math.min(run.kills, 99999);
 const shortName = (s) => [...String(s || '').trim()].slice(0, 10).join('') || '삐약이';
 
 let A = null, F = null, auth = null, db = null;
@@ -21,9 +22,9 @@ const listeners = new Set();
 // ---------- 시험용 가짜 서버 (?debug&fakenet) ----------
 function fakeBackend() {
   const docs = new Map([
-    ['f1', { name: '노랑 삐약이', time: 600, kills: 2100, level: 31, won: true }],
-    ['f2', { name: '민트초코', time: 488.2, kills: 1500, level: 24, won: false }],
-    ['f3', { name: 'Kim', time: 301, kills: 802, level: 17, won: false }],
+    ['f1', { name: '노랑 삐약이', time: 300, kills: 2100, level: 31, won: true }],
+    ['f2', { name: '민트초코', time: 244.2, kills: 1500, level: 24, won: false }],
+    ['f3', { name: 'Kim', time: 150.5, kills: 802, level: 17, won: false }],
   ]);
   for (const d of docs.values()) d.score = scoreOf(d);
   let user = null;
@@ -101,7 +102,7 @@ export const Net = {
       if (sent[uid] !== score) {
         const cur = await this.getDoc(uid);
         if (!cur || score > cur.score || cur.name !== this.user.name) {
-          const best = cur && cur.score >= score ? cur : { time: Math.round(Math.min(run.time, 600) * 10) / 10, kills: Math.min(99999, Math.floor(run.kills)), level: Math.floor(run.level), won: !!run.won };
+          const best = cur && cur.score >= score ? cur : { time: Math.round(Math.min(run.time, CLEAR_TIME) * 10) / 10, kills: Math.min(99999, Math.floor(run.kills)), level: Math.floor(run.level), won: !!run.won };
           await this.setDoc(uid, { name: this.user.name, time: best.time, kills: best.kills, level: best.level, won: best.won, score: scoreOf(best) });
         }
         save.data.sent = { ...sent, [uid]: score }; save.write();

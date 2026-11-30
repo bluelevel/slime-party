@@ -79,11 +79,16 @@ export function fmtTime(sec) {
 // 저장 (기기 안에만). 실패해도 게임은 돌아간다
 const KEY = 'slimeparty.v1';
 export const save = {
-  data: { bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, sound: true },
+  data: { ver: 2, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, sound: true },
   load() {
-    try { Object.assign(this.data, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 무시 */ }
-    // 예전 저장에는 최고 판이 따로 없다: 최고 시간과 그때까지의 최다 처치로 대신한다
-    if (!this.data.bestRun && this.data.bestTime > 0) this.data.bestRun = { time: this.data.bestTime, kills: this.data.bestKills, level: this.data.bestLevel || 1, won: this.data.bestTime >= 600 };
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* 무시 */ }
+    Object.assign(this.data, stored);
+    // 10분 판 시절 기록은 5분 판과 비교할 수 없어서 지운다 (순위표 서버 기록은 그대로)
+    if (Object.keys(stored).length && (stored.ver || 1) < 2) {
+      Object.assign(this.data, { bestTime: 0, bestKills: 0, bestLevel: 0, bestRun: null, ver: 2 });
+      this.write();
+    }
     return this.data;
   },
   write() {

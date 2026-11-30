@@ -268,7 +268,7 @@ export class Game extends Phaser.Scene {
     this.banner = { text: '슬라임 떼가 몰려와요!', until: this.t + 2.5 };
     Sound.play('warn');
     const n = 30, R = Math.max(this.view.w, this.view.h) * 0.62;
-    const type = this.t > 300 ? 'peach' : this.t > 150 ? 'grape' : 'mint';
+    const type = this.t > 150 ? 'peach' : this.t > 75 ? 'grape' : 'mint';
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       this.spawnEnemy(type, this.p.x + Math.cos(a) * R, this.p.y + Math.sin(a) * R);
@@ -386,7 +386,7 @@ export class Game extends Phaser.Scene {
     if (dx * dx + dy * dy < (def.r + 46) ** 2) { p.hurtCd = 0; this.hurtPlayer(def.slam); }
     for (let i = 0; i < 3; i++) {
       const a = rand(0, Math.PI * 2);
-      this.spawnEnemy(this.t > 400 ? 'peach' : 'mint', e.x + Math.cos(a) * (def.r + 20), e.y + Math.sin(a) * (def.r + 20));
+      this.spawnEnemy(this.t > 200 ? 'peach' : 'mint', e.x + Math.cos(a) * (def.r + 20), e.y + Math.sin(a) * (def.r + 20));
     }
   }
 
