@@ -296,6 +296,17 @@ fs.mkdirSync(out, { recursive: true });
       out.push([!g.over && g.p.hp === Math.round(g.p.maxHp * 0.5) && g.revives === 0, `한 번 더!: 쓰러져도 체력 절반으로 일어남 (${g.p.hp}/${g.p.maxHp})`]);
       g.dbg.god = true; g.p.hp = g.p.maxHp;
 
+      // 11) 서버 밸런스 값(Remote Config): 모이 배수, 슬라임 체력 배수, 강화 가격 배수가 실제로 적용되는지
+      const T = D.TUNE, keep = { ...T };
+      T.coin_mult = 2; T.upgrade_cost_mult = 2;
+      const rc1 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'normal' }), cost2 = D.upgradeCost('hp', 0);
+      Object.assign(T, keep);
+      out.push([rc1 === r1 * 2 && cost2 === D.upgradeCost('hp', 0) * 2, `서버 값: 모이 2배 → ${rc1}개, 강화 가격 2배 → ${cost2}`]);
+      const hp1 = g.spawnEnemy('mint', home.x + 400, home.y).maxHp;
+      g.tune = { ...g.tune, enemy_hp_mult: 3 }; const hp3 = g.spawnEnemy('mint', home.x + 400, home.y).maxHp;
+      g.tune = { ...keep }; clear();
+      out.push([Math.abs(hp3 / hp1 - 3) < 1e-9, '서버 값: 슬라임 체력 3배가 적용됨']);
+
       // 10) 진행 저장: 서버가 더 진행됐으면 받아오고, 기기가 더 진행됐으면 올린다
       await Net.signOut();
       Net.fake.store.users.set('me', { coins: 777, earned: 5000, upg: { power: 4 }, chars: ['chick', 'duck'], char: 'duck', hard: true, mode: 'hard', stats: { plays: 50, kills: 3000, bosses: 9, clears: 3 } });

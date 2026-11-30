@@ -9,6 +9,8 @@
 
 ## 구조
 - src/main.js 시작, src/ui.js 화면 배율·글자·버튼·저장, src/data.js 밸런스 숫자 전부
+- 서버 밸런스 값: data.js의 TUNE(배수·공지)을 Firebase Remote Config가 덮어쓴다. 매개변수 목록은 tools/remote-config.json, 콘솔에 만드는 건 Actions 'Remote Config 매개변수 만들기'(수동 실행, 있는 값은 안 건드림)
+- App Check(reCAPTCHA v3): net.js의 APP_CHECK_KEY에 사이트 키를 넣으면 켜진다
 - src/prog.js 영구 진행(황금 모이·강화·친구들·어려움 해금). 기기 save.data.prog + Firebase users/{uid}, earned가 큰 쪽을 따른다
 - src/net.js 순위표·진행 저장(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules — main에 푸시하면 GitHub Actions(.github/workflows/firestore-rules.yml)가 자동 배포 (비밀값 FIREBASE_SERVICE_ACCOUNT). 시험은 `?debug&fakenet` 가짜 서버로
 - src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, nest(삐약이 둥지: 강화·친구들), rank(순위표 보통/어려움). nest·rank는 어느 화면 위에도 뜸

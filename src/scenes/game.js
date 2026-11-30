@@ -1,7 +1,7 @@
 // 실제 플레이 장면. 물리 엔진 대신 직접 만든 격자(공간 해시)로 충돌을 계산해 수백 마리도 가볍게 돌린다.
 import {
   ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
-  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD,
+  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE,
 } from '../data.js';
 import { Prog } from '../prog.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
@@ -35,6 +35,7 @@ export class Game extends Phaser.Scene {
     this.chId = CHARS[pd.char] ? pd.char : 'chick';
     this.mode = pd.mode;
     this.hard = this.mode === 'hard' ? HARD : { hp: 1, dmg: 1, speed: 1, spawn: 1 };
+    this.tune = { ...TUNE };   // 서버 값은 판 도중에 바뀌지 않게 시작할 때 고정
     this.rerolls = this.U.reroll || 0;
     this.revives = this.U.revive || 0;
     this.bossKills = 0;
@@ -112,7 +113,7 @@ export class Game extends Phaser.Scene {
     this.magnet = 70 * (1 + up('magnet')) * (1 + 0.35 * (P.magnet || 0));
     this.dmgMul = (1 + up('power')) * (1 + 0.1 * (P.power || 0));
     this.cdMul = 1 - 0.08 * (P.clock || 0);
-    this.xpMul = (1 + up('xp')) * (1 + 0.12 * (P.clover || 0));
+    this.xpMul = (1 + up('xp')) * (1 + 0.12 * (P.clover || 0)) * (this.tune ? this.tune.xp_mult : 1);
     this.regen = 0.5 * (P.honey || 0);
   }
 
@@ -229,7 +230,7 @@ export class Game extends Phaser.Scene {
   }
 
   updateSpawn(dt) {
-    this.spawnAcc += spawnRate(this.t) * this.hard.spawn * dt;
+    this.spawnAcc += spawnRate(this.t) * this.hard.spawn * this.tune.spawn_mult * dt;
     const cap = maxEnemies(this.t);
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
@@ -248,7 +249,7 @@ export class Game extends Phaser.Scene {
     let e = this.enemyPool.pop();
     if (!e) { e = { img: this.add.image(0, 0, d.tex) }; this.actorL.add(e.img); }
     else e.img.setTexture(d.tex).setVisible(true).setAlpha(1).clearTint().setAngle(0);
-    const hp = d.hp * hpScale(this.t) * this.hard.hp;
+    const hp = d.hp * hpScale(this.t) * this.hard.hp * this.tune.enemy_hp_mult;
     Object.assign(e, {
       sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * this.hard.speed * rand(0.9, 1.12), dmg: d.dmg * this.hard.dmg, xp: d.xp,
       kbx: 0, kby: 0, flash: 0, alive: true, phase: rand(0, 6.28), hitHeart: -9, slowT: 0, slow: 0, boss: null, air: false, h: 0, heavy: 1,
@@ -263,7 +264,7 @@ export class Game extends Phaser.Scene {
     const e = this.spawnEnemy('mint', this.p.x, this.cam.scrollY - 90);
     e.img.setTexture(def.tex);
     Object.assign(e, {
-      r: def.r, hp: def.hp * this.hard.hp, maxHp: def.hp * this.hard.hp, speed: def.speed * this.hard.speed, dmg: def.dmg * this.hard.dmg, xp: 0, color: def.color, heavy: 8,
+      r: def.r, hp: def.hp * this.hard.hp * this.tune.boss_hp_mult, maxHp: def.hp * this.hard.hp * this.tune.boss_hp_mult, speed: def.speed * this.hard.speed, dmg: def.dmg * this.hard.dmg, xp: 0, color: def.color, heavy: 8,
       boss: { def, state: 'chase', timer: 2.2 },
     });
     // 그림자와 착지 표시는 보스마다 따로 (앞 보스가 살아 있을 때 다음 보스가 나와도 섞이지 않게)

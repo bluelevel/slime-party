@@ -3,7 +3,7 @@ import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } f
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
-import { CHARS } from '../data.js';
+import { CHARS, TUNE } from '../data.js';
 
 export class Title extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -67,7 +67,11 @@ export class Title extends Phaser.Scene {
     this.coinT = txt(this, 0, 0, '', 19, INK, { ox: 1 }).setDepth(h + 10);
     this.drawCoins(w);
     // 둥지에서 친구를 바꾸면 그림도 바꾼다
-    this.offNet = Net.onChange(() => this.drawCoins(w));
+    // 서버 공지 (Remote Config의 notice)
+    this.noticeG = this.add.graphics().setDepth(h + 10);
+    this.noticeT = txt(this, w / 2, SAFE.top + 74, '', 17, '#ffffff', { stroke: INK, st: 4 }).setDepth(h + 11);
+    this.drawNotice(w);
+    this.offNet = Net.onChange(() => { this.drawCoins(w); this.drawNotice(w); });
     this.events.once('shutdown', () => this.offNet());
     const nest = this.scene.get('Nest');
     const onNestStop = () => { if (this.sys.isActive()) this.scene.restart(); };
@@ -88,6 +92,16 @@ export class Title extends Phaser.Scene {
     this.coinG.fillStyle(0xffffff, 0.92); this.coinG.fillRoundedRect(x - cw, y - 17, cw, 34, 17);
     this.coinG.lineStyle(2.5, INKX, 1); this.coinG.strokeRoundedRect(x - cw, y - 17, cw, 34, 17);
     this.coinIc.setPosition(x - cw + 20, y);
+  }
+
+  drawNotice(w) {
+    const s = TUNE.notice || '';
+    this.noticeT.setText(s);
+    this.noticeG.clear();
+    if (!s) return;
+    const bw = Math.min(w - 24, this.noticeT.width + 36), y = this.noticeT.y;
+    this.noticeG.fillStyle(0xff8fab, 1); this.noticeG.fillRoundedRect(w / 2 - bw / 2, y - 17, bw, 34, 17);
+    this.noticeG.lineStyle(2.5, INKX, 1); this.noticeG.strokeRoundedRect(w / 2 - bw / 2, y - 17, bw, 34, 17);
   }
 
   drawMode(w, y) {

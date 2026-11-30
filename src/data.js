@@ -1,5 +1,17 @@
 // 게임 밸런스 데이터. 숫자를 바꾸려면 여기만 고치면 된다.
 
+// 서버(Firebase Remote Config)에서 바꿀 수 있는 값. 여기 적힌 게 기본값이고, 서버 값은 다음 판부터 적용된다
+// 키 이름은 Remote Config 매개변수 이름과 같다 (tools/remote-config.json)
+export const TUNE = {
+  coin_mult: 1,          // 황금 모이 배수 (이벤트 때 2 등)
+  xp_mult: 1,            // 경험치 배수
+  spawn_mult: 1,         // 슬라임 등장량 배수
+  enemy_hp_mult: 1,      // 슬라임 체력 배수
+  boss_hp_mult: 1,       // 보스 체력 배수
+  upgrade_cost_mult: 1,  // 강화 가격 배수
+  notice: '',            // 타이틀에 띄울 공지 (비우면 안 보임)
+};
+
 export const CLEAR_TIME = 300;          // 5분 버티면 클리어
 // 템포: 시간에 따라 세지는 값들은 PACE배 빠르게 흐른다 (예전 10분 흐름을 5분에 압축)
 export const PACE = 2;
@@ -86,7 +98,7 @@ export const UPGRADES = {
   reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 60,  per: 1,    desc: '레벨 업 카드를 한 판에 {v}번 더 다시 뽑아요' },
   revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 200, per: 1,    desc: '한 판에 한 번, 쓰러져도 다시 일어나요' },
 };
-export const upgradeCost = (id, lv) => Math.round(UPGRADES[id].base * Math.pow(lv + 1, 1.5) / 5) * 5;
+export const upgradeCost = (id, lv) => Math.max(5, Math.round(UPGRADES[id].base * Math.pow(lv + 1, 1.5) * TUNE.upgrade_cost_mult / 5) * 5);
 export const upgradeText = (id) => {
   const u = UPGRADES[id];
   return u.desc.replace('{v}', u.per < 1 ? Math.round(u.per * 100) : u.per);
@@ -105,5 +117,5 @@ export const HARD = { hp: 1.7, dmg: 1.4, speed: 1.08, spawn: 1.2, coin: 1.5 };
 // 한 판에 받는 황금 모이: 10초마다 1, 20마리마다 1, 보스마다 20, 클리어 50 (어려움은 1.5배)
 export function coinReward(run) {
   const base = Math.floor(run.time / 10) + Math.floor(run.kills / 20) + 20 * (run.bosses || 0) + (run.won ? 50 : 0);
-  return Math.round(base * (run.mode === 'hard' ? HARD.coin : 1));
+  return Math.round(base * (run.mode === 'hard' ? HARD.coin : 1) * TUNE.coin_mult);
 }

@@ -1,0 +1,9 @@
+{
+  "coin_mult":         { "value": "1",  "description": "황금 모이 배수 (이벤트 때 2 등, 0.1~10)" },
+  "xp_mult":           { "value": "1",  "description": "경험치 배수 (0.1~10)" },
+  "spawn_mult":        { "value": "1",  "description": "슬라임 등장량 배수 (0.1~10)" },
+  "enemy_hp_mult":     { "value": "1",  "description": "슬라임 체력 배수 (0.1~10)" },
+  "boss_hp_mult":      { "value": "1",  "description": "보스 체력 배수 (0.1~10)" },
+  "upgrade_cost_mult": { "value": "1",  "description": "강화 가격 배수 (0.1~10)" },
+  "notice":            { "value": "",   "description": "타이틀 공지 (40자까지, 비우면 안 보임)" }
+}

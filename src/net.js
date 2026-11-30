@@ -3,7 +3,7 @@
 // - 순위표: 모드마다 컬렉션 하나(scores, scores_hard), 사람마다 문서 하나에 최고 판만. 점수 = 버틴 초 × 100000 + 처치 수
 // - 진행: users/{uid} 에 황금 모이·강화·친구들. 기기와 서버 중 earned(받은 모이 합계)가 큰 쪽을 따른다
 import { save } from './ui.js';
-import { CLEAR_TIME } from './data.js';
+import { CLEAR_TIME, TUNE } from './data.js';
 import { Prog } from './prog.js';
 
 const CONFIG = {
@@ -14,6 +14,8 @@ const CONFIG = {
   messagingSenderId: '576132326345',
   appId: '1:576132326345:web:7784b03cac007fd61bbe18',
 };
+// App Check(reCAPTCHA v3) 사이트 키. 비어 있으면 App Check 없이 동작한다
+const APP_CHECK_KEY = '';
 const V = '../vendor/firebase/';
 export const COL = { normal: 'scores', hard: 'scores_hard' };
 const BEST = { normal: 'bestRun', hard: 'bestRunHard' };
@@ -60,9 +62,15 @@ export const Net = {
     if (q.has('debug') && q.has('fakenet')) { this.fake = fakeBackend(); this.state = 'ready'; this.emit(); return; }
     this.state = 'loading';
     try {
-      const [app, au, fs] = await Promise.all([import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore-lite.js')]);
+      const [app, au, fs, rc, ac] = await Promise.all([
+        import(V + 'firebase-app.js'), import(V + 'firebase-auth.js'), import(V + 'firebase-firestore-lite.js'),
+        import(V + 'firebase-remote-config.js'), APP_CHECK_KEY ? import(V + 'firebase-app-check.js') : null,
+      ]);
       A = au; F = fs;
       const fb = app.initializeApp(CONFIG);
+      // 우리 게임 페이지에서 온 요청이라는 증표 (다른 서비스보다 먼저 켠다)
+      if (ac) { try { ac.initializeAppCheck(fb, { provider: new ac.ReCaptchaV3Provider(APP_CHECK_KEY), isTokenAutoRefreshEnabled: true }); } catch (e) { console.warn('App Check', e); } }
+      this.remoteConfig(rc, fb);
       auth = au.getAuth(fb);
       db = fs.getFirestore(fb);
       au.getRedirectResult(auth).catch(() => {});
@@ -76,6 +84,26 @@ export const Net = {
       this.state = 'error';
     }
     this.emit();
+  },
+
+  // 서버 밸런스 값: 지난번에 받아 둔 값을 먼저 쓰고, 새 값을 받으면 다음 판부터 적용
+  async remoteConfig(rc, fb) {
+    try {
+      const r = rc.getRemoteConfig(fb);
+      r.settings.minimumFetchIntervalMillis = 30 * 60 * 1000;
+      r.defaultConfig = { ...TUNE };
+      const apply = () => {
+        for (const k in TUNE) {
+          const v = rc.getValue(r, k);
+          if (v.getSource() === 'static') continue;
+          if (typeof TUNE[k] === 'number') { const n = v.asNumber(); if (Number.isFinite(n) && n >= 0.1 && n <= 10) TUNE[k] = n; }
+          else TUNE[k] = v.asString().slice(0, 40);
+        }
+        this.emit();
+      };
+      await rc.activate(r); apply();
+      await rc.fetchAndActivate(r); apply();
+    } catch (e) { console.warn('Remote Config를 받지 못했어요', e); }
   },
 
   // 로그인(또는 앱을 다시 열었을 때): 진행을 맞추고 두 모드의 최고 판을 올린다
