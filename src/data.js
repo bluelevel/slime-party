@@ -90,14 +90,15 @@ export function weaponStats(id, lv) {
 
 // ---------- 영구 강화 (황금 모이로 산다) ----------
 // per: 단계당 효과, desc의 {v}에 단계당 수치가 들어간다. cost: 다음 단계 가격 = base × (지금 단계+1)^1.5 (5 단위로 반올림)
+// 전부 사는 데 황금 모이 2,485개 ≈ 5분 클리어 판(약 185개) 13~14판
 export const UPGRADES = {
-  hp:     { name: '튼튼한 몸',   icon: 'ic_feather', max: 5, base: 30,  per: 10,   desc: '최대 체력 +{v}' },
-  power:  { name: '힘센 부리',   icon: 'ic_power',   max: 5, base: 40,  per: 0.05, desc: '모든 공격 +{v}%' },
-  speed:  { name: '날쌘 다리',   icon: 'ic_boots',   max: 5, base: 30,  per: 0.04, desc: '이동 속도 +{v}%' },
-  magnet: { name: '큰 주머니',   icon: 'ic_magnet',  max: 3, base: 25,  per: 0.1,  desc: '사탕 끌어오는 범위 +{v}%' },
-  xp:     { name: '똑똑한 머리', icon: 'ic_clover',  max: 5, base: 40,  per: 0.05, desc: '경험치 +{v}%' },
-  reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 60,  per: 1,    desc: '레벨 업 카드를 한 판에 {v}번 더 다시 뽑아요' },
-  revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 200, per: 1,    desc: '한 판에 한 번, 쓰러져도 다시 일어나요' },
+  hp:     { name: '튼튼한 몸',   icon: 'ic_feather', max: 5, base: 15,  per: 10,   desc: '최대 체력 +{v}' },
+  power:  { name: '힘센 부리',   icon: 'ic_power',   max: 5, base: 20,  per: 0.05, desc: '모든 공격 +{v}%' },
+  speed:  { name: '날쌘 다리',   icon: 'ic_boots',   max: 5, base: 15,  per: 0.04, desc: '이동 속도 +{v}%' },
+  magnet: { name: '큰 주머니',   icon: 'ic_magnet',  max: 3, base: 15,  per: 0.1,  desc: '사탕 끌어오는 범위 +{v}%' },
+  xp:     { name: '똑똑한 머리', icon: 'ic_clover',  max: 5, base: 20,  per: 0.05, desc: '경험치 +{v}%' },
+  reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 30,  per: 1,    desc: '레벨 업 카드를 한 판에 {v}번 더 다시 뽑아요' },
+  revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 100, per: 1,    desc: '한 판에 한 번, 쓰러져도 다시 일어나요' },
 };
 export const upgradeCost = (id, lv) => Math.max(5, Math.round(UPGRADES[id].base * Math.pow(lv + 1, 1.5) * TUNE.upgrade_cost_mult / 5) * 5);
 export const upgradeText = (id) => {
