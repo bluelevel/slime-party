@@ -13,19 +13,19 @@
 - App Check(reCAPTCHA v3): net.js의 APP_CHECK_KEY에 사이트 키를 넣으면 켜진다
 - src/prog.js 영구 진행(황금 모이·강화·친구들·어려움 해금). 기기 save.data.prog + Firebase users/{uid}, earned가 큰 쪽을 따른다
 - src/net.js 순위표·진행 저장(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules — main에 푸시하면 GitHub Actions(.github/workflows/firestore-rules.yml)가 자동 배포 (비밀값 FIREBASE_SERVICE_ACCOUNT). 시험은 `?debug&fakenet` 가짜 서버로
-- src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, nest(삐약이 둥지: 강화·친구들), rank(순위표 보통/어려움). nest·rank는 어느 화면 위에도 뜸
+- src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, nest(삐약이 둥지: 강화·친구들), rank(순위표 보통/어려움). nest·rank·share는 어느 화면 위에도 뜸
 - 좌표는 CSS 픽셀 단위. 캔버스는 DPR(최대 2)배로 그리고 카메라를 DPR배 확대한다. 텍스처는 2배로 그렸으니 TS(0.5)배로 붙인다
 - 충돌은 물리 엔진 없이 game.js의 격자(공간 해시)로 계산한다
 - sw.js의 FILES 목록에 파일을 빠짐없이 넣고, 게임 파일을 바꾸면 src/version.js의 VERSION과 sw.js의 CACHE 숫자를 같이 올린다 (`node tools/lint.js`가 검사)
 - src/report.js 오류 보고(errors)·판 기록(runs)을 Firestore에 보낸다(오프라인이면 모아 뒀다가). 모양을 바꾸면 firestore.rules의 validRun·validError도 같이
-- src/update.js 새 버전 알림(첫 화면 아래 버튼), src/wake.js 판 도중 화면 꺼짐 막기
+- src/update.js 새 버전 알림(첫 화면 아래 버튼), src/wake.js 판 도중 화면 꺼짐 막기, src/share.js 공유(주소 복사 + 폰 공유 창으로 카카오톡 등). 링크 미리보기 그림 icons/og.png는 tools/make-icons.js로 만든다
 - 게임 기획(방향·흐름·성장·후보)은 docs/기획.md, 기술 구조는 docs/기술.md, 콘솔·계정 설정은 docs/설정.md
 
 ## 작업 방식
 - 작업을 시작하면 저장소를 이 세션에 붙이고 클론해서 작업한다
 - 수정한 뒤에는 폰 크기(폭 412px) 브라우저에서 끝까지 실행해 보고, 확인되면 커밋·푸시까지 알아서 한다
   - `node tools/playtest.js <출력폴더> full|boss|late` 로 실제 조작하며 스크린샷을 남긴다 (서버 없이 Playwright가 파일을 직접 보여줌)
-  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드·강화 설명과 실제 수치, 일시정지 버튼, 순위표, 모이·해금, 어려움, 부활, 진행 저장, 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림, 모션 그림). 커밋 전에 `node tools/lint.js`와 같이 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
+  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드·강화 설명과 실제 수치, 일시정지 버튼, 순위표, 모이·해금, 어려움, 부활, 진행 저장, 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림, 모션 그림, 공유). 커밋 전에 `node tools/lint.js`와 같이 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
   - main에 푸시하면 GitHub Actions '게임 검사'(.github/workflows/check.yml)가 lint·check·late를 다시 돌린다. 푸시 뒤 결과를 확인한다
   - 시험용 주소 옵션: `?debug&play` 바로 시작, `t=초` 시작 시각, `lv=n` 무기 전부 n레벨, `god` 무적, `speed=n` 배속, `fakenet` 가짜 서버, `update` 새 버전 버튼
 - 바뀐 화면은 스크린샷이나 미리보기로 보여준다

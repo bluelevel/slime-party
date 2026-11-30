@@ -16,5 +16,28 @@ window.make = (size, maskable) => {
   drawChick(x, 50, 50, 26, { lw: 3.5 });
   return c.toDataURL('image/png');
 };
+// 링크 미리보기 그림 (카카오톡·문자에 주소를 보내면 뜨는 카드, 1200×630)
+window.makeOg = async () => {
+  const f = new FontFace('Jua', 'url(../fonts/jua.woff2)'); await f.load(); document.fonts.add(f);
+  const W = 1200, H = 630, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.lineJoin = 'round'; x.lineCap = 'round';
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#fff6e6'); g.addColorStop(1, '#ffe1c2');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(180,220,160,.35)';
+  for (const [cx, cy, r] of [[120, 520, 140], [1080, 560, 170], [980, 90, 110], [200, 80, 90]]) { x.beginPath(); x.ellipse(cx, cy, r, r * 0.6, 0, 0, 7); x.fill(); }
+  const title = (s, cx, cy, size, fill) => {
+    x.font = size + 'px Jua'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = size * 0.16; x.strokeStyle = '#4a3530'; x.strokeText(s, cx, cy); x.fillStyle = fill; x.fillText(s, cx, cy);
+  };
+  title('슬라임', 400, 190, 150, '#9ee6c4');
+  title('파티', 400, 345, 160, '#ff8fab');
+  x.font = '46px Jua'; x.fillStyle = '#4a3530'; x.textAlign = 'center'; x.fillText('5분만 버텨라, 삐약이!', 400, 480);
+  x.save(); x.translate(860, 330); x.scale(4.2, 4.2);
+  drawSlime(x, -32, 22, 13, '#c9b6ff', { lw: 2 });
+  drawSlime(x, 34, 20, 15, '#ff9aa2', { lw: 2, angry: true, leaf: true });
+  drawChick(x, 0, 0, 24, { lw: 3.2 });
+  x.restore();
+  return c.toDataURL('image/png');
+};
 window.ready = true;
 </script>

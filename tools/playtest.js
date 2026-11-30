@@ -124,6 +124,11 @@ fs.mkdirSync(out, { recursive: true });
     // 값 검사: 오류 없이 돌아가도 결과가 틀린 버그를 잡는다. 하나라도 틀리면 종료 코드 1
     // 화면 꺼짐 막기(Wake Lock)는 헤드리스 브라우저에 없어서 가짜로 넣고 잡고/푸는 횟수를 센다
     await p.addInitScript(() => {
+      // 공유: 클립보드와 폰 공유 창도 헤드리스에 없어서 가짜로 넣고 받은 값을 남긴다
+      window.__share = { copied: null, shared: null };
+      Object.defineProperty(window, 'isSecureContext', { configurable: true, get: () => true });
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__share.copied = t; } } });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => { window.__share.shared = d; } });
       window.__wake = { req: 0, rel: 0 };
       Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
         window.__wake.req++;
@@ -367,6 +372,27 @@ fs.mkdirSync(out, { recursive: true });
       g.updateEnemies(0.25);   // 실제 시간 대신 0.25초를 한 번에 흘려 보낸다 (레벨 업 창에 멈춰도 상관없게)
       out.push([eh === 'slime_peach_hurt' && e.img.texture.key === 'slime_peach', `슬라임도 맞으면 잠깐 맞은 얼굴 (${eh} → ${e.img.texture.key})`]);
       e.alive = false; g.compact(); g.weapons = keepW; closeLv();
+      return out;
+    }));
+
+    // 14) 공유: 주소 복사(옵션 뺀 주소), 카카오톡 등 공유 창(글 + 주소)
+    results.push(...await p.evaluate(async () => {
+      const out = [];
+      const { gameUrl } = await import('/src/share.js');
+      const G = window.__game;
+      G.scene.getScene('Title').scene.launch('Share', { text: '시험 자랑' });
+      await new Promise((r) => setTimeout(r, 300));
+      const S = G.scene.getScene('Share');
+      const labels = S.children.list.filter((o) => o.label).map((o) => o.label.text);
+      out.push([S.sys.isActive() && labels.includes('주소 복사') && labels.includes('카카오톡 등으로 보내기'), `공유 창: 버튼 ${labels.join(' / ')}`]);
+      S.copy(); await new Promise((r) => setTimeout(r, 100));
+      const url = gameUrl();
+      out.push([window.__share.copied === url && !url.includes('?') && !url.includes('debug') && S.copyBtn.label.text === '복사했어요!', `주소 복사: ${window.__share.copied} (옵션 없이)`]);
+      S.send('시험 자랑'); await new Promise((r) => setTimeout(r, 100));
+      const d = window.__share.shared || {};
+      out.push([d.text === '시험 자랑' && d.url === url && d.title === '슬라임 파티', '카카오톡 등: 공유 창에 글과 주소를 넘김']);
+      S.close(); await new Promise((r) => setTimeout(r, 100));
+      out.push([!S.sys.isActive(), '공유 창 닫기']);
       return out;
     }));
 

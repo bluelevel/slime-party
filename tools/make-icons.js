@@ -1,4 +1,4 @@
-// 앱 아이콘 만들기
+// 앱 아이콘과 링크 미리보기 그림(icons/og.png) 만들기
 // 사용법: 저장소 폴더에서 node tools/make-icons.js
 const { chromium } = require('playwright');
 const { serve, BASE } = require('./serve.js');
@@ -14,5 +14,7 @@ const fs = require('fs');
     const url = await p.evaluate(([s, m]) => window.make(s, m), [size, mask]);
     fs.writeFileSync(`icons/${name}.png`, Buffer.from(url.split(',')[1], 'base64'));
   }
+  const og = await p.evaluate(() => window.makeOg());
+  fs.writeFileSync('icons/og.png', Buffer.from(og.split(',')[1], 'base64'));   // 링크 미리보기 카드
   await b.close();
 })();

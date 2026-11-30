@@ -62,6 +62,9 @@ export class Title extends Phaser.Scene {
     const rb = button(this, w / 2 + bw + gap, row, bw, 46, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: Prog.d.mode }), 20, () => Sound.play('click'));
     [sb, nb, rb].forEach((b) => b.setDepth(h + 10));
 
+    // 공유 (왼쪽 위, 황금 모이와 마주 보게)
+    const shb = button(this, 14 + 40, SAFE.top + 30, 80, 36, '공유', 0x8ecbff, () => this.scene.launch('Share'), 18, () => Sound.play('click'));
+    shb.setDepth(h + 10);
     // 가진 황금 모이 (오른쪽 위)
     this.coinG = this.add.graphics().setDepth(h + 10);
     this.coinIc = this.add.image(0, 0, 'seed').setScale(TS).setDepth(h + 10);
@@ -84,7 +87,7 @@ export class Title extends Phaser.Scene {
     nest.events.on('shutdown', onNestStop);
     this.events.once('shutdown', () => nest.events.off('shutdown', onNestStop));
 
-    this.onResize = () => { this.scene.stop('Rank'); this.scene.restart(); };
+    this.onResize = () => { this.scene.stop('Rank'); this.scene.stop('Share'); this.scene.restart(); };
     this.scale.on('resize', this.onResize);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize));
     Sound.music(false);

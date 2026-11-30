@@ -1,13 +1,14 @@
 // 온라인이면 서버의 최신 파일을 쓰고(받은 것은 캐시에 저장), 오프라인이거나 서버가 2초 안에
 // 답하지 않으면 캐시로 연다. 늦게 온 서버 응답도 캐시에 저장되어 다음에 열 때 반영된다.
-const CACHE = 'slimeparty-v9';   // src/version.js의 VERSION과 같은 숫자 (tools/lint.js가 검사)
+const CACHE = 'slimeparty-v10';   // src/version.js의 VERSION과 같은 숫자 (tools/lint.js가 검사)
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/phaser.min.js', 'fonts/jua.woff2',
   'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore-lite.js', 'vendor/firebase/firebase-remote-config.js', 'vendor/firebase/firebase-app-check.js',
   'src/main.js', 'src/ui.js', 'src/net.js', 'src/prog.js', 'src/data.js', 'src/art.js', 'src/audio.js',
   'src/version.js', 'src/report.js', 'src/wake.js', 'src/update.js',
   'src/scenes/boot.js', 'src/scenes/title.js', 'src/scenes/game.js', 'src/scenes/hud.js', 'src/scenes/levelup.js', 'src/scenes/result.js', 'src/scenes/rank.js', 'src/scenes/nest.js',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/og.png',
+  'src/share.js', 'src/scenes/share.js',
 ];
 const WAIT = 2000;
 let slowUntil = 0;   // 서버가 한 번 늦으면 잠시 동안은 캐시로 바로 연다 (파일마다 2초씩 기다리지 않게)

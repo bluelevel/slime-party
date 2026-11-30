@@ -85,9 +85,13 @@ export class Result extends Phaser.Scene {
     this.netText();
 
     button(this, px, top + ph - 84, pw - 60, 58, '한 판 더!', 0x7bd88f, () => this.again(), 28, () => Sound.play('click'));
-    const bw = (pw - 72) / 2;
-    button(this, px - bw / 2 - 6, top + ph - 30, bw, 42, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: this.mode }), 19, () => Sound.play('click'));
-    button(this, px + bw / 2 + 6, top + ph - 30, bw, 42, '처음으로', 0xff8fab, () => this.home(), 19, () => Sound.play('click'));
+    // 아래 줄: 순위표 / 자랑하기(공유) / 처음으로
+    const bw = (pw - 60 - 16) / 3, by = top + ph - 30;
+    const brag = r.won ? `슬라임 파티에서 5분을 버텼어요! ${r.kills}마리 물리침. 같이 해요`
+      : `슬라임 파티에서 ${fmtTime(r.time)} 버티고 ${r.kills}마리 물리쳤어요! 같이 해요`;
+    button(this, px - bw - 8, by, bw, 42, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: this.mode }), 18, () => Sound.play('click'));
+    button(this, px, by, bw, 42, '자랑하기', 0x8ecbff, () => this.scene.launch('Share', { text: brag }), 18, () => Sound.play('click'));
+    button(this, px + bw + 8, by, bw, 42, '처음으로', 0xff8fab, () => this.home(), 18, () => Sound.play('click'));
   }
 
   netText() {
@@ -102,6 +106,7 @@ export class Result extends Phaser.Scene {
 
   again() {
     this.scene.stop('Rank');
+    this.scene.stop('Share');
     this.scene.stop('Hud');
     this.scene.stop('Game');
     this.scene.start('Game');
@@ -109,6 +114,7 @@ export class Result extends Phaser.Scene {
 
   home() {
     this.scene.stop('Rank');
+    this.scene.stop('Share');
     this.scene.stop('Hud');
     this.scene.stop('Game');
     this.scene.start('Title');
