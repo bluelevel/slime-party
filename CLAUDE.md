@@ -9,7 +9,7 @@
 
 ## 구조
 - src/main.js 시작, src/ui.js 화면 배율·글자·버튼·저장, src/data.js 밸런스 숫자 전부
-- src/net.js 순위표(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules (콘솔에 직접 붙여 넣음). 시험은 `?debug&fakenet` 가짜 서버로
+- src/net.js 순위표(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules — main에 푸시하면 GitHub Actions(.github/workflows/firestore-rules.yml)가 자동 배포 (비밀값 FIREBASE_SERVICE_ACCOUNT). 시험은 `?debug&fakenet` 가짜 서버로
 - src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, rank(순위표, 어느 화면 위에도 뜸)
 - 좌표는 CSS 픽셀 단위. 캔버스는 DPR(최대 2)배로 그리고 카메라를 DPR배 확대한다. 텍스처는 2배로 그렸으니 TS(0.5)배로 붙인다
 - 충돌은 물리 엔진 없이 game.js의 격자(공간 해시)로 계산한다
