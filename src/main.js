@@ -1,0 +1,40 @@
+import { DPR, measureSafe, save } from './ui.js';
+import { Sound } from './audio.js';
+import { Boot } from './scenes/boot.js';
+import { Title } from './scenes/title.js';
+import { Game } from './scenes/game.js';
+import { Hud } from './scenes/hud.js';
+import { LevelUp } from './scenes/levelup.js';
+import { Result } from './scenes/result.js';
+
+save.load();
+Sound.setEnabled(save.data.sound);
+measureSafe();
+
+// iOS 사파리: 터치할 때마다 소리를 깨운다 (처음 한 번이면 충분하지만 백그라운드 복귀 대비)
+['pointerdown', 'touchend', 'keydown'].forEach((ev) => window.addEventListener(ev, () => Sound.unlock(), { passive: true }));
+
+// 글꼴이 준비된 뒤 시작해야 글자가 기본 글꼴로 그려지지 않는다
+try { await Promise.race([document.fonts.load('24px Jua'), new Promise((r) => setTimeout(r, 2500))]); } catch (e) { /* 무시 */ }
+
+const size = () => [Math.round(window.innerWidth * DPR), Math.round(window.innerHeight * DPR)];
+const [W, H] = size();
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: W, height: H,
+  backgroundColor: '#fdf1dc',
+  scale: { mode: Phaser.Scale.NONE, zoom: 1 / DPR },
+  render: { antialias: true, powerPreference: 'high-performance' },
+  input: { activePointers: 3 },
+  audio: { noAudio: true },
+  banner: false,
+  scene: [Boot, Title, Game, Hud, LevelUp, Result],
+});
+window.__game = game;
+
+let rt = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => { measureSafe(); game.scale.resize(...size()); }, 120);
+});

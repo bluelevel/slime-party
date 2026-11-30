@@ -1,0 +1,774 @@
+// 실제 플레이 장면. 물리 엔진 대신 직접 만든 격자(공간 해시)로 충돌을 계산해 수백 마리도 가볍게 돌린다.
+import {
+  ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
+  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats,
+} from '../data.js';
+import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
+import { Sound } from '../audio.js';
+
+const CELL = 48;
+const key = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
+const rand = (a, b) => a + Math.random() * (b - a);
+
+export class Game extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  create() {
+    const q = new URLSearchParams(location.search);
+    this.dbg = q.has('debug')
+      ? { t: +q.get('t') || 0, god: q.has('god'), speed: +q.get('speed') || 1, lv: +q.get('lv') || 0 }
+      : { t: 0, speed: 1, lv: 0 };
+    this.cam = setupCam(this);
+    this.cam.setBackgroundColor('#fdf1dc');
+    this.view = viewSize(this);
+
+    this.t = this.dbg.t;
+    this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
+    this.over = false; this.won = false; this.inLevelUp = false;
+    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, blink: 2, moving: false };
+    this.weapons = { star: 1 };
+    this.passives = {};
+    this.ws = { star: { cd: 0.4 }, heart: { ang: 0, imgs: [] }, bubble: { cd: 0, img: null }, rocket: { cd: 1.2 } };
+    if (this.dbg.lv) for (const id in WEAPONS) this.weapons[id] = Math.min(MAX_LV, this.dbg.lv);
+
+    this.groundL = this.add.layer().setDepth(0);
+    this.gemL = this.add.layer().setDepth(5);
+    this.auraL = this.add.layer().setDepth(8);
+    this.actorL = this.add.layer().setDepth(10);
+    this.shotL = this.add.layer().setDepth(30);
+    this.fxL = this.add.layer().setDepth(40);
+    this.textL = this.add.layer().setDepth(50);
+
+    this.tiles = [];
+    this.enemies = []; this.enemyPool = []; this.sid = 0;
+    this.gems = []; this.gemPool = [];
+    this.shots = []; this.shotPool = [];
+    this.rockets = [];
+    this.items = [];
+    this.texts = []; this.textPool = [];
+    this.rings = [];
+    this.grid = new Map();
+    this.spawnAcc = 0;
+    this.nextBoss = BOSSES.findIndex((b) => b.at > this.t); if (this.nextBoss < 0) this.nextBoss = BOSSES.length;
+    this.nextSwarm = SWARMS.findIndex((s) => s > this.t); if (this.nextSwarm < 0) this.nextSwarm = SWARMS.length;
+    this.bossWarned = false;
+    this.boss = null;
+    this.banner = null;
+
+    // 주인공
+    this.pImg = this.add.image(0, 0, 'chick').setScale(TS);
+    this.actorL.add(this.pImg);
+    this.hpBg = this.add.rectangle(0, 0, 40, 7, 0x4a3530).setOrigin(0.5);
+    this.hpFill = this.add.rectangle(0, 0, 36, 3.5, 0x7bd88f).setOrigin(0, 0.5);
+    this.fxL.add([this.hpBg, this.hpFill]);
+
+    this.warnImg = this.add.image(0, 0, 'warn').setVisible(false);
+    this.auraL.add(this.warnImg);
+    this.bossShadow = this.add.image(0, 0, 'shadow').setVisible(false);
+    this.auraL.add(this.bossShadow);
+
+    this.fxPuff = this.add.particles(0, 0, 'puff', {
+      lifespan: { min: 280, max: 480 }, speed: { min: 40, max: 120 }, scale: { start: 0.55, end: 0.1 },
+      alpha: { start: 1, end: 0 }, emitting: false,
+    });
+    this.fxSpark = this.add.particles(0, 0, 'spark', {
+      lifespan: { min: 300, max: 650 }, speed: { min: 70, max: 230 }, scale: { start: 0.65, end: 0 },
+      rotate: { min: 0, max: 360 }, emitting: false, tint: [0xffd84a, 0xff8fab, 0x8ecbff, 0x9ee6c4],
+    });
+    this.fxDot = this.add.particles(0, 0, 'dot', {
+      lifespan: { min: 200, max: 400 }, speed: { min: 10, max: 40 }, scale: { start: 0.6, end: 0 },
+      alpha: { start: 0.9, end: 0 }, emitting: false, tint: [0xffd84a, 0xffa94d, 0xffffff],
+    });
+    this.fxL.add([this.fxPuff, this.fxSpark, this.fxDot]);
+
+    this.keys = this.input.keyboard ? this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') : null;
+
+    this.recalc();
+    this.scene.launch('Hud');
+    this.hud = this.scene.get('Hud');
+    this.updateCamera();
+    Sound.music(true);
+  }
+
+  // ---------- 능력치 ----------
+  recalc() {
+    const P = this.passives, p = this.p;
+    this.st = {};
+    for (const id in this.weapons) this.st[id] = weaponStats(id, this.weapons[id]);
+    p.speed = 150 * (1 + 0.1 * (P.boots || 0));
+    const oldMax = p.maxHp;
+    p.maxHp = 100 + 20 * (P.feather || 0);
+    if (p.maxHp > oldMax) p.hp += p.maxHp - oldMax;
+    this.magnet = 70 * (1 + 0.35 * (P.magnet || 0));
+    this.dmgMul = 1 + 0.1 * (P.power || 0);
+    this.cdMul = 1 - 0.08 * (P.clock || 0);
+    this.xpMul = 1 + 0.12 * (P.clover || 0);
+    this.regen = 0.5 * (P.honey || 0);
+  }
+
+  makeChoices() {
+    const pool = [];
+    for (const id in WEAPONS) {
+      const lv = this.weapons[id] || 0;
+      if (lv < MAX_LV) pool.push({ kind: 'weapon', id, lv, w: lv === 0 ? 1.3 : 1 });
+    }
+    for (const id in PASSIVES) {
+      const lv = this.passives[id] || 0;
+      if (lv < MAX_LV) pool.push({ kind: 'passive', id, lv, w: 0.75 });
+    }
+    const out = [];
+    while (out.length < 3 && pool.length) {
+      let sum = 0; pool.forEach((c) => (sum += c.w));
+      let r = Math.random() * sum, i = 0;
+      while (r > pool[i].w) { r -= pool[i].w; i++; }
+      out.push(pool.splice(i, 1)[0]);
+    }
+    if (!out.length) out.push({ kind: 'heal', id: 'food', lv: 0 });
+    return out;
+  }
+
+  applyChoice(c) {
+    if (c.kind === 'weapon') this.weapons[c.id] = (this.weapons[c.id] || 0) + 1;
+    else if (c.kind === 'passive') {
+      this.passives[c.id] = (this.passives[c.id] || 0) + 1;
+      if (c.id === 'feather') this.p.hp += 20;
+    } else this.p.hp += 40;
+    this.recalc();
+    this.p.hp = Math.min(this.p.hp, this.p.maxHp);
+    this.pending--;
+    if (this.pending > 0) return this.makeChoices();
+    this.inLevelUp = false;
+    this.scene.stop('LevelUp');
+    this.scene.resume();
+    return null;
+  }
+
+  // ---------- 매 프레임 ----------
+  update(time, delta) {
+    const dt = Math.min(delta, 50) / 1000 * this.dbg.speed;
+    this.view = viewSize(this);
+    if (!this.over) {
+      this.t += dt;
+      this.updateTimeline();
+      this.updatePlayer(dt);
+      this.updateSpawn(dt);
+      this.updateEnemies(dt);
+      this.updateWeapons(dt);
+      this.updateGems(dt);
+      this.compact();
+    }
+    this.updateFx(dt);
+    this.updateCamera();
+    if (this.pending > 0 && !this.inLevelUp && !this.over) this.openLevelUp();
+  }
+
+  updateTimeline() {
+    if (this.nextBoss < BOSSES.length) {
+      const b = BOSSES[this.nextBoss];
+      if (this.t >= b.at - 10) {
+        if (!this.bossWarned) { this.bossWarned = true; Sound.play('warn'); }
+        this.banner = { text: `${b.name} 등장까지 ${Math.max(0, Math.ceil(b.at - this.t))}초`, until: this.t + 0.2 };
+      }
+      if (this.t >= b.at) { this.spawnBoss(b); this.nextBoss++; this.bossWarned = false; }
+    }
+    if (this.nextSwarm < SWARMS.length && this.t >= SWARMS[this.nextSwarm]) {
+      this.nextSwarm++;
+      this.swarm();
+    }
+    if (this.t >= CLEAR_TIME) this.win();
+  }
+
+  updatePlayer(dt) {
+    const p = this.p;
+    const joy = this.hud.joy || { x: 0, y: 0 };
+    let mx = joy.x, my = joy.y;
+    const k = this.keys;
+    if (k) {
+      const kx = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
+      const ky = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
+      if (kx || ky) { const l = Math.hypot(kx, ky); mx = kx / l; my = ky / l; }
+    }
+    p.x += mx * p.speed * dt;
+    p.y += my * p.speed * dt;
+    p.moving = Math.abs(mx) + Math.abs(my) > 0.05;
+    if (mx < -0.1) this.pImg.setFlipX(true); else if (mx > 0.1) this.pImg.setFlipX(false);
+    p.hurtCd = Math.max(0, p.hurtCd - dt);
+    if (this.regen) p.hp = Math.min(p.maxHp, p.hp + this.regen * dt);
+
+    // 깜빡임, 통통 걷기
+    p.blink -= dt;
+    if (p.blink <= 0) { this.pImg.setTexture('chick_blink'); if (p.blink <= -0.12) { this.pImg.setTexture('chick'); p.blink = rand(2, 4.5); } }
+    const bob = p.moving ? Math.sin(this.t * 16) : Math.sin(this.t * 3) * 0.3;
+    this.pImg.setScale(TS * (1 - bob * 0.05), TS * (1 + bob * 0.07));
+    this.pImg.setPosition(p.x, p.y - Math.abs(bob) * (p.moving ? 3 : 0)).setDepth(p.y + 1e6); // 주인공은 늘 맨 앞
+    this.pImg.setAlpha(p.hurtCd > 0 && Math.floor(this.t * 20) % 2 ? 0.45 : 1);
+    this.hpBg.setPosition(p.x, p.y + 27);
+    this.hpFill.setPosition(p.x - 18, p.y + 27);
+    this.hpFill.scaleX = Math.max(0, p.hp / p.maxHp);
+    this.hpFill.fillColor = p.hp / p.maxHp < 0.3 ? 0xff6b6b : 0x7bd88f;
+  }
+
+  // ---------- 적 ----------
+  spawnPoint(margin = 50) {
+    const { w, h } = this.view;
+    const L = this.cam.scrollX - margin, T = this.cam.scrollY - margin, W = w + margin * 2, H = h + margin * 2;
+    let r = Math.random() * (W + H) * 2;
+    if (r < W) return [L + r, T];
+    r -= W; if (r < H) return [L + W, T + r];
+    r -= H; if (r < W) return [L + r, T + H];
+    r -= W; return [L, T + r];
+  }
+
+  updateSpawn(dt) {
+    this.spawnAcc += spawnRate(this.t) * dt;
+    const cap = maxEnemies(this.t);
+    while (this.spawnAcc >= 1) {
+      this.spawnAcc -= 1;
+      if (this.enemies.length >= cap) continue;
+      const ws = spawnWeights(this.t);
+      let sum = 0; ws.forEach((x) => (sum += x[1]));
+      let r = Math.random() * sum, i = 0;
+      while (r > ws[i][1]) { r -= ws[i][1]; i++; }
+      const [x, y] = this.spawnPoint();
+      this.spawnEnemy(ws[i][0], x, y);
+    }
+  }
+
+  spawnEnemy(type, x, y) {
+    const d = ENEMIES[type];
+    let e = this.enemyPool.pop();
+    if (!e) { e = { img: this.add.image(0, 0, d.tex) }; this.actorL.add(e.img); }
+    else e.img.setTexture(d.tex).setVisible(true).setAlpha(1).clearTint().setAngle(0);
+    const hp = d.hp * hpScale(this.t);
+    Object.assign(e, {
+      sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * rand(0.9, 1.12), dmg: d.dmg, xp: d.xp,
+      kbx: 0, kby: 0, flash: 0, alive: true, phase: rand(0, 6.28), hitHeart: -9, slowT: 0, slow: 0, boss: null, air: false, h: 0, heavy: 1,
+    });
+    e.img.setScale(TS).setPosition(x, y).setDepth(y);
+    this.enemies.push(e);
+    return e;
+  }
+
+  spawnBoss(def) {
+    const { w, h } = this.view;
+    const e = this.spawnEnemy('mint', this.p.x, this.cam.scrollY - 90);
+    e.img.setTexture(def.tex);
+    Object.assign(e, {
+      r: def.r, hp: def.hp, maxHp: def.hp, speed: def.speed, dmg: def.dmg, xp: 0, color: def.color, heavy: 8,
+      boss: { def, state: 'chase', timer: 2.2 },
+    });
+    this.boss = e;
+    this.bossShadow.setVisible(true).setScale(TS * def.r / 28);
+    this.banner = { text: `${def.name} 등장!`, until: this.t + 2.5, big: true };
+    this.cam.shake(300, 0.008);
+    Sound.play('thud');
+  }
+
+  swarm() {
+    this.banner = { text: '슬라임 떼가 몰려와요!', until: this.t + 2.5 };
+    Sound.play('warn');
+    const n = 30, R = Math.max(this.view.w, this.view.h) * 0.62;
+    const type = this.t > 300 ? 'peach' : this.t > 150 ? 'grape' : 'mint';
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      this.spawnEnemy(type, this.p.x + Math.cos(a) * R, this.p.y + Math.sin(a) * R);
+    }
+  }
+
+  buildGrid() {
+    const g = this.grid;
+    for (const arr of g.values()) arr.length = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || e.air) continue;
+      const k = key(Math.floor(e.x / CELL), Math.floor(e.y / CELL));
+      let arr = g.get(k);
+      if (!arr) { arr = []; g.set(k, arr); }
+      arr.push(e);
+    }
+    if (g.size > 3000) { for (const [k, arr] of g) if (!arr.length) g.delete(k); }
+  }
+
+  query(x, y, r, fn) {
+    const x0 = Math.floor((x - r) / CELL), x1 = Math.floor((x + r) / CELL);
+    const y0 = Math.floor((y - r) / CELL), y1 = Math.floor((y + r) / CELL);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      const arr = this.grid.get(key(cx, cy));
+      if (arr) for (let i = 0; i < arr.length; i++) if (arr[i].alive) fn(arr[i]);
+    }
+  }
+
+  updateEnemies(dt) {
+    const p = this.p, decay = Math.exp(-9 * dt);
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.boss) { this.updateBoss(e, dt); continue; }
+      const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+      if (dist > 900) { [e.x, e.y] = this.spawnPoint(); continue; }
+      e.slowT -= dt;
+      const sp = e.speed * (e.slowT > 0 ? 1 - e.slow : 1);
+      e.x += (dx / dist * sp + e.kbx) * dt;
+      e.y += (dy / dist * sp + e.kby) * dt;
+      e.kbx *= decay; e.kby *= decay;
+    }
+    this.buildGrid();
+    // 서로 겹치지 않게 밀어내기
+    for (const e of this.enemies) {
+      if (!e.alive || e.air) continue;
+      this.query(e.x, e.y, e.r + 26, (o) => {
+        if (o.sid <= e.sid) return;
+        const dx = o.x - e.x, dy = o.y - e.y, min = (e.r + o.r) * 0.85, d2 = dx * dx + dy * dy;
+        if (d2 >= min * min || d2 === 0) return;
+        const d = Math.sqrt(d2), push = (min - d), nx = dx / d, ny = dy / d;
+        const we = o.heavy / (e.heavy + o.heavy), wo = 1 - we;
+        e.x -= nx * push * we; e.y -= ny * push * we;
+        o.x += nx * push * wo; o.y += ny * push * wo;
+      });
+    }
+    // 주인공과 닿기
+    this.query(p.x, p.y, p.r + 60, (e) => {
+      const dx = e.x - p.x, dy = e.y - p.y, min = e.r * 0.8 + p.r;
+      if (dx * dx + dy * dy < min * min) this.hurtPlayer(e.dmg);
+    });
+    // 모양
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.flash > 0) { e.flash -= dt; if (e.flash <= 0) e.img.clearTint(); }
+      if (e.boss) continue;
+      const s = Math.sin(this.t * 9 + e.phase);
+      e.img.setPosition(e.x, e.y - Math.max(0, s) * 2).setDepth(e.y).setScale(TS * (1 + 0.06 * s), TS * (1 - 0.07 * s));
+    }
+  }
+
+  updateBoss(e, dt) {
+    const b = e.boss, p = this.p, def = b.def;
+    b.timer -= dt;
+    const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
+    let sx = 1, sy = 1;
+    if (b.state === 'chase') {
+      e.x += (dx / dist * e.speed + e.kbx * 0.2) * dt;
+      e.y += (dy / dist * e.speed + e.kby * 0.2) * dt;
+      e.kbx = e.kby = 0;
+      const s = Math.sin(this.t * 6); sx = 1 + 0.05 * s; sy = 1 - 0.06 * s;
+      if (b.timer <= 0 || dist > 520) { b.state = 'windup'; b.timer = 0.55; }
+    } else if (b.state === 'windup') {
+      const k = 1 - b.timer / 0.55; sx = 1 + 0.18 * k; sy = 1 - 0.22 * k;
+      if (b.timer <= 0) {
+        b.state = 'jump'; b.dur = b.timer = 0.9; b.sx = e.x; b.sy = e.y; b.tx = p.x; b.ty = p.y;
+        e.air = true;
+        this.warnImg.setPosition(b.tx, b.ty).setVisible(true).setScale(0).setAlpha(0.4);
+        Sound.play('jump');
+      }
+    } else if (b.state === 'jump') {
+      const k = Math.min(1, 1 - b.timer / b.dur);
+      e.x = b.sx + (b.tx - b.sx) * k; e.y = b.sy + (b.ty - b.sy) * k;
+      e.h = Math.sin(Math.PI * k) * 140;
+      sx = 0.9; sy = 1.12;
+      this.warnImg.setScale(TS * (def.r + 46) / 60 * (0.3 + 0.7 * k)).setAlpha(0.4 + 0.6 * k);
+      if (b.timer <= 0) this.bossLand(e);
+    }
+    e.img.setPosition(e.x, e.y - e.h).setDepth(e.y).setScale(TS * sx, TS * sy);
+    this.bossShadow.setPosition(e.x, e.y + def.r * 0.7).setAlpha(1 - e.h / 220);
+  }
+
+  bossLand(e) {
+    const b = e.boss, def = b.def, p = this.p;
+    e.air = false; e.h = 0;
+    b.state = 'chase'; b.timer = rand(2.2, 3.4);
+    this.warnImg.setVisible(false);
+    this.ring(e.x, e.y + def.r * 0.4, def.r + 50, 0xffffff, 0.45);
+    this.fxPuff.explode(14, e.x, e.y + def.r * 0.6);
+    this.cam.shake(260, 0.012);
+    Sound.play('thud');
+    const dx = p.x - e.x, dy = p.y - e.y;
+    if (dx * dx + dy * dy < (def.r + 46) ** 2) { p.hurtCd = 0; this.hurtPlayer(def.slam); }
+    for (let i = 0; i < 3; i++) {
+      const a = rand(0, Math.PI * 2);
+      this.spawnEnemy(this.t > 400 ? 'peach' : 'mint', e.x + Math.cos(a) * (def.r + 20), e.y + Math.sin(a) * (def.r + 20));
+    }
+  }
+
+  hurtPlayer(dmg) {
+    const p = this.p;
+    if (this.dbg.god || p.hurtCd > 0 || this.over) return;
+    p.hp -= dmg; p.hurtCd = 0.6;
+    this.pImg.setTintFill(0xff6b6b);
+    this.time.delayedCall(90, () => this.pImg.clearTint());
+    this.cam.shake(140, 0.007);
+    Sound.play('hurt');
+    this.hud.flashHurt && this.hud.flashHurt();
+    if (p.hp <= 0) { p.hp = 0; this.die(); }
+  }
+
+  hitEnemy(e, dmg, kx = 0, ky = 0, kb = 0, quiet = false) {
+    if (!e.alive) return;
+    const crit = Math.random() < 0.1;
+    const d = Math.max(1, Math.round(dmg * this.dmgMul * (crit ? 2 : 1)));
+    e.hp -= d;
+    e.flash = 0.07; e.img.setTintFill(0xffffff);
+    if (kb) { const l = Math.hypot(kx, ky) || 1; e.kbx += kx / l * kb; e.kby += ky / l * kb; }
+    this.dmgText(e.x, e.y - e.r - (e.h || 0), d, crit);
+    if (!quiet) Sound.play('hit');
+    if (e.hp <= 0) this.killEnemy(e);
+  }
+
+  killEnemy(e, drop = true) {
+    e.alive = false;
+    const img = e.img;
+    img.clearTint();
+    this.tweens.add({
+      targets: img, scaleX: TS * 1.4, scaleY: TS * 0.6, alpha: 0, duration: 140, ease: 'Quad.easeOut',
+      onComplete: () => { img.setVisible(false); this.enemyPool.push({ img }); },
+    });
+    this.fxPuff.explode(e.boss ? 24 : 4, e.x, e.y);
+    if (!drop) return;
+    this.kills++;
+    Sound.play('pop');
+    if (e.boss) return this.bossDown(e);
+    this.dropGem(e.x, e.y, e.xp);
+    if (Math.random() < (e.type === 'berry' ? 0.05 : 0.004)) this.dropItem(e.x + 8, e.y);
+  }
+
+  bossDown(e) {
+    const def = e.boss.def;
+    this.boss = null;
+    this.bossShadow.setVisible(false);
+    this.warnImg.setVisible(false);
+    this.cam.shake(500, 0.015);
+    Sound.play('bossdown');
+    this.fxSpark.explode(40, e.x, e.y);
+    this.ring(e.x, e.y, 160, 0xffd84a, 0.6);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2, r = rand(20, 70);
+      this.dropGem(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, i % 3 ? 4 : 10);
+    }
+    this.dropItem(e.x, e.y);
+    this.time.delayedCall(700, () => this.gems.forEach((g) => (g.pull = true)));
+    this.pending++;
+    this.banner = { text: `${def.name}을(를) 물리쳤어요! 보너스 강화!`, until: this.t + 3, big: true };
+  }
+
+  compact() {
+    let j = 0;
+    for (let i = 0; i < this.enemies.length; i++) if (this.enemies[i].alive) this.enemies[j++] = this.enemies[i];
+    this.enemies.length = j;
+  }
+
+  // ---------- 무기 ----------
+  nearest(n, range) {
+    const p = this.p, r2 = range * range, list = [];
+    for (const e of this.enemies) {
+      if (!e.alive || e.air) continue;
+      const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
+      if (d2 < r2) list.push([d2, e]);
+    }
+    list.sort((a, b) => a[0] - b[0]);
+    return list.slice(0, n).map((x) => x[1]);
+  }
+
+  updateWeapons(dt) {
+    const p = this.p, W = this.weapons, st = this.st;
+    // 별
+    if (W.star) {
+      const s = this.ws.star, c = st.star;
+      s.cd -= dt;
+      if (s.cd <= 0) {
+        const targets = this.nearest(c.count, 430);
+        if (targets.length) {
+          for (let i = 0; i < c.count; i++) {
+            const e = targets[i % targets.length];
+            const a = Math.atan2(e.y - p.y, e.x - p.x) + (i >= targets.length ? (i % 2 ? 0.25 : -0.25) : 0);
+            this.fireStar(a, c);
+          }
+          Sound.play('shoot');
+          s.cd = c.cd * this.cdMul;
+        } else s.cd = 0.1;
+      }
+    }
+    // 하트
+    const hs = this.ws.heart;
+    if (W.heart) {
+      const c = st.heart;
+      while (hs.imgs.length < c.n) { const im = this.add.image(0, 0, 'heart').setScale(TS); this.shotL.add(im); hs.imgs.push(im); }
+      hs.ang += c.spd * dt;
+      hs.imgs.forEach((im, i) => {
+        const a = hs.ang + (i / c.n) * Math.PI * 2;
+        const x = p.x + Math.cos(a) * c.r, y = p.y + Math.sin(a) * c.r;
+        im.setPosition(x, y).setScale(TS * (1 + 0.1 * Math.sin(this.t * 10 + i)));
+        this.query(x, y, 40, (e) => {
+          const min = e.r + 10;
+          if ((e.x - x) ** 2 + (e.y - y) ** 2 < min * min && this.t - e.hitHeart > 0.42) {
+            e.hitHeart = this.t;
+            this.hitEnemy(e, c.dmg, e.x - p.x, e.y - p.y, 170);
+          }
+        });
+      });
+    }
+    // 비눗방울
+    if (W.bubble) {
+      const b = this.ws.bubble, c = st.bubble;
+      if (!b.img) { b.img = this.add.image(0, 0, 'aura'); this.auraL.add(b.img); }
+      b.img.setPosition(p.x, p.y).setScale(TS * c.r / 60 * (1 + 0.03 * Math.sin(this.t * 5))).setRotation(this.t * 0.6);
+      b.cd -= dt;
+      if (b.cd <= 0) {
+        b.cd = c.cd * this.cdMul;
+        let any = false;
+        this.query(p.x, p.y, c.r + 30, (e) => {
+          const min = c.r + e.r * 0.5;
+          if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 < min * min) {
+            e.slowT = 0.7; e.slow = c.slow; any = true;
+            this.hitEnemy(e, c.dmg, 0, 0, 0, true);
+          }
+        });
+        if (any) {
+          Sound.play('hit');
+          for (let i = 0; i < 2; i++) { const a = rand(0, 6.28); this.fxBubble(p.x + Math.cos(a) * c.r * 0.8, p.y + Math.sin(a) * c.r * 0.8); }
+        }
+      }
+    }
+    // 폭죽
+    if (W.rocket) {
+      const r = this.ws.rocket, c = st.rocket;
+      r.cd -= dt;
+      if (r.cd <= 0) {
+        const cand = this.nearest(12, 340);
+        if (cand.length) {
+          for (let i = 0; i < c.count; i++) {
+            const e = cand[Math.floor(Math.random() * cand.length)];
+            this.fireRocket(e.x, e.y, c, i);
+          }
+          r.cd = c.cd * this.cdMul;
+        } else r.cd = 0.2;
+      }
+    }
+    this.updateShots(dt);
+    this.updateRockets(dt);
+  }
+
+  fireStar(a, c) {
+    let s = this.shotPool.pop();
+    if (!s) { s = { img: this.add.image(0, 0, 'star') }; this.shotL.add(s.img); }
+    s.img.setVisible(true).setScale(TS);
+    Object.assign(s, {
+      x: this.p.x, y: this.p.y, vx: Math.cos(a) * c.speed, vy: Math.sin(a) * c.speed,
+      life: 1.3, dmg: c.dmg, pierce: c.pierce, hit: new Set(), dead: false,
+    });
+    this.shots.push(s);
+  }
+
+  updateShots(dt) {
+    for (const s of this.shots) {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      s.img.setPosition(s.x, s.y).setRotation(this.t * 12);
+      this.query(s.x, s.y, 34, (e) => {
+        if (s.dead || s.hit.has(e)) return;
+        const min = e.r + 7;
+        if ((e.x - s.x) ** 2 + (e.y - s.y) ** 2 < min * min) {
+          s.hit.add(e);
+          this.hitEnemy(e, s.dmg, s.vx, s.vy, 120);
+          if (--s.pierce <= 0) s.dead = true;
+        }
+      });
+      if (s.life <= 0) s.dead = true;
+      if (s.dead) { s.img.setVisible(false); this.fxDot.explode(3, s.x, s.y); }
+    }
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      if (this.shots[i].dead) this.shotPool.push(this.shots.splice(i, 1)[0]);
+    }
+  }
+
+  fireRocket(tx, ty, c, i) {
+    const img = this.add.image(this.p.x, this.p.y, 'rocket').setScale(TS);
+    this.shotL.add(img);
+    const side = i % 2 ? 1 : -1;
+    this.rockets.push({ img, sx: this.p.x, sy: this.p.y, tx, ty, k: 0, dur: Math.max(0.35, Math.hypot(tx - this.p.x, ty - this.p.y) / 330), bend: side * rand(30, 70), c, trail: 0 });
+    Sound.play('shoot');
+  }
+
+  updateRockets(dt) {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.k += dt / r.dur;
+      const k = Math.min(1, r.k);
+      const dx = r.tx - r.sx, dy = r.ty - r.sy, l = Math.hypot(dx, dy) || 1;
+      const off = Math.sin(Math.PI * k) * r.bend;
+      const x = r.sx + dx * k - dy / l * off, y = r.sy + dy * k + dx / l * off;
+      const ang = Math.atan2(y - r.img.y, x - r.img.x);
+      r.img.setPosition(x, y).setRotation(ang + Math.PI / 2);
+      r.trail -= dt;
+      if (r.trail <= 0) { r.trail = 0.03; this.fxDot.explode(1, x, y); }
+      if (k >= 1) {
+        r.img.destroy();
+        this.rockets.splice(i, 1);
+        this.explode(r.tx, r.ty, r.c);
+      }
+    }
+  }
+
+  explode(x, y, c) {
+    this.ring(x, y, c.area, 0xffd84a, 0.35);
+    this.fxSpark.explode(14, x, y);
+    this.cam.shake(80, 0.003);
+    Sound.play('boom');
+    this.query(x, y, c.area + 30, (e) => {
+      const min = c.area + e.r * 0.5;
+      if ((e.x - x) ** 2 + (e.y - y) ** 2 < min * min) this.hitEnemy(e, c.dmg, e.x - x, e.y - y, 260, true);
+    });
+  }
+
+  // ---------- 사탕과 아이템 ----------
+  dropGem(x, y, v) {
+    if (this.gems.length > 360) {
+      const g = this.gems[Math.floor(Math.random() * this.gems.length)];
+      g.v += v; g.img.setTexture(g.v >= 8 ? 'candy3' : g.v >= 3 ? 'candy2' : 'candy1');
+      return;
+    }
+    let g = this.gemPool.pop();
+    if (!g) { g = { img: this.add.image(0, 0, 'candy1') }; this.gemL.add(g.img); }
+    g.img.setTexture(v >= 8 ? 'candy3' : v >= 3 ? 'candy2' : 'candy1').setVisible(true).setScale(0);
+    Object.assign(g, { x: x + rand(-4, 4), y: y + rand(-4, 4), v, pull: false, vx: 0, vy: 0, ph: rand(0, 6), item: null });
+    this.tweens.add({ targets: g.img, scale: TS, duration: 180, ease: 'Back.easeOut' });
+    this.gems.push(g);
+  }
+
+  dropItem(x, y) {
+    const img = this.add.image(x, y, 'berry').setScale(TS);
+    this.gemL.add(img);
+    this.items.push({ img, x, y, pull: false, vx: 0, vy: 0 });
+  }
+
+  pullStep(g, dt) {
+    const p = this.p, dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1;
+    if (!g.pull && d < this.magnet) { g.pull = true; g.vx = -dx / d * 140; g.vy = -dy / d * 140; }
+    if (g.pull) {
+      g.vx += dx / d * 2000 * dt; g.vy += dy / d * 2000 * dt;
+      const sp = Math.hypot(g.vx, g.vy), max = 650 + p.speed;
+      if (sp > max) { g.vx *= max / sp; g.vy *= max / sp; }
+      g.x += g.vx * dt; g.y += g.vy * dt;
+    }
+    return d < p.r + 8;
+  }
+
+  updateGems(dt) {
+    for (let i = this.gems.length - 1; i >= 0; i--) {
+      const g = this.gems[i];
+      if (this.pullStep(g, dt)) {
+        this.xp += g.v * this.xpMul;
+        Sound.play('gem');
+        g.img.setVisible(false);
+        this.gemPool.push(this.gems.splice(i, 1)[0]);
+        continue;
+      }
+      g.img.setPosition(g.x, g.y + Math.sin(this.t * 4 + g.ph) * 1.5);
+    }
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      if (this.pullStep(it, dt)) {
+        this.p.hp = Math.min(this.p.maxHp, this.p.hp + 30);
+        Sound.play('heal');
+        this.dmgText(this.p.x, this.p.y - 30, '+30', false, '#7bd88f');
+        it.img.destroy();
+        this.items.splice(i, 1);
+        continue;
+      }
+      it.img.setPosition(it.x, it.y + Math.sin(this.t * 3) * 2);
+    }
+    let need = xpNeed(this.level);
+    while (this.xp >= need) { this.xp -= need; this.level++; this.pending++; need = xpNeed(this.level); }
+  }
+
+  openLevelUp() {
+    this.inLevelUp = true;
+    Sound.play('levelup');
+    this.fxSpark.explode(24, this.p.x, this.p.y);
+    this.ring(this.p.x, this.p.y, 70, 0xffd84a, 0.4);
+    this.hud.releaseJoy && this.hud.releaseJoy();
+    this.scene.pause();
+    this.scene.launch('LevelUp', { choices: this.makeChoices() });
+  }
+
+  // ---------- 효과 ----------
+  dmgText(x, y, v, crit, color) {
+    let t = this.textPool.pop();
+    if (!t) {
+      if (this.texts.length > 70) return;
+      t = { obj: this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '20px', color: '#fff', stroke: INK, strokeThickness: 5, resolution: DPR }).setOrigin(0.5) };
+      this.textL.add(t.obj);
+    }
+    t.obj.setText(String(v)).setFontSize(crit ? 28 : 19).setColor(color || (crit ? '#ffd84a' : '#ffffff'))
+      .setPosition(x + rand(-8, 8), y).setVisible(true).setAlpha(1).setScale(1.4);
+    t.life = 0.6; t.vy = -70;
+    this.texts.push(t);
+  }
+
+  ring(x, y, r, color, dur) {
+    const img = this.add.image(x, y, 'ring').setTint(color).setScale(0).setAlpha(0.9);
+    this.fxL.add(img);
+    this.tweens.add({ targets: img, scale: TS * r / 50, alpha: 0, duration: dur * 1000, ease: 'Quad.easeOut', onComplete: () => img.destroy() });
+  }
+
+  fxBubble(x, y) {
+    const img = this.add.image(x, y, 'bubble').setScale(TS * rand(0.7, 1.3));
+    this.fxL.add(img);
+    this.tweens.add({ targets: img, y: y - 26, alpha: 0, duration: 600, onComplete: () => img.destroy() });
+  }
+
+  updateFx(dt) {
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.life -= dt;
+      t.obj.y += t.vy * dt; t.vy *= Math.exp(-5 * dt);
+      t.obj.setScale(Math.max(1, t.obj.scale - dt * 4));
+      if (t.life < 0.25) t.obj.setAlpha(Math.max(0, t.life / 0.25));
+      if (t.life <= 0) { t.obj.setVisible(false); this.textPool.push(this.texts.splice(i, 1)[0]); }
+    }
+  }
+
+  updateCamera() {
+    const { w, h } = this.view;
+    this.cam.scrollX = this.p.x - w / 2;
+    this.cam.scrollY = this.p.y - h / 2;
+    const T = 256, nx = Math.ceil(w / T) + 1, ny = Math.ceil(h / T) + 1;
+    while (this.tiles.length < nx * ny) { const im = this.add.image(0, 0, 'ground').setOrigin(0).setScale(TS); this.groundL.add(im); this.tiles.push(im); }
+    const x0 = Math.floor(this.cam.scrollX / T) * T, y0 = Math.floor(this.cam.scrollY / T) * T;
+    this.tiles.forEach((im, i) => {
+      if (i >= nx * ny) return im.setVisible(false);
+      im.setVisible(true).setPosition(x0 + (i % nx) * T, y0 + Math.floor(i / nx) * T);
+    });
+  }
+
+  // ---------- 끝 ----------
+  die() {
+    this.over = true;
+    this.hud.releaseJoy && this.hud.releaseJoy();
+    Sound.play('over');
+    Sound.music(false);
+    this.tweens.add({ targets: this.pImg, angle: 360, scale: TS * 1.3, alpha: 0, duration: 900, ease: 'Quad.easeIn' });
+    this.fxPuff.explode(10, this.p.x, this.p.y);
+    this.time.delayedCall(1300, () => this.finish(false));
+  }
+
+  win() {
+    this.over = true; this.won = true;
+    this.hud.releaseJoy && this.hud.releaseJoy();
+    Sound.play('clear');
+    Sound.music(false);
+    this.enemies.forEach((e, i) => this.time.delayedCall(Math.min(i * 6, 900), () => e.alive && this.killEnemy(e, false)));
+    this.time.delayedCall(400, () => this.fxSpark.explode(40, this.p.x, this.p.y));
+    this.time.delayedCall(1800, () => this.finish(true));
+  }
+
+  finish(won) {
+    const d = save.data;
+    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, weapons: { ...this.weapons }, passives: { ...this.passives } };
+    rec.newTime = rec.time > d.bestTime;
+    rec.newKills = rec.kills > d.bestKills;
+    d.bestTime = Math.max(d.bestTime, rec.time);
+    d.bestKills = Math.max(d.bestKills, rec.kills);
+    d.bestLevel = Math.max(d.bestLevel, rec.level);
+    d.plays++; if (won) d.clears++;
+    save.write();
+    this.scene.sleep('Hud');
+    this.scene.pause();
+    this.scene.launch('Result', rec);
+  }
+}

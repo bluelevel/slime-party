@@ -1,0 +1,121 @@
+// 효과음과 배경음을 Web Audio로 직접 합성한다 (소리 파일 없음).
+// iOS 사파리는 첫 터치 안에서 AudioContext를 깨워야 소리가 난다.
+
+let ctx = null, master, sfxBus, musicBus, noiseBuf;
+let enabled = true;
+const last = {};
+let gemStep = 0, gemT = 0;
+
+function init() {
+  if (ctx) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain(); master.gain.value = enabled ? 1 : 0; master.connect(ctx.destination);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
+  musicBus = ctx.createGain(); musicBus.gain.value = 0.16; musicBus.connect(master);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+
+function tone(type, f0, f1, dur, vol, delay = 0, bus = sfxBus) {
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(bus);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function noise(dur, freq, vol, delay = 0, type = 'lowpass') {
+  const t = ctx.currentTime + delay;
+  const s = ctx.createBufferSource(); s.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(sfxBus);
+  s.start(t); s.stop(t + dur + 0.02);
+}
+
+const PENTA = [0, 2, 4, 7, 9];
+const hz = (semi) => 523.25 * Math.pow(2, semi / 12);
+
+const SFX = {
+  shoot: () => tone('sine', 1300, 700, 0.07, 0.07),
+  hit: () => noise(0.05, 2400, 0.12, 0, 'bandpass'),
+  pop: () => { tone('sine', 380, 1150, 0.09, 0.16); tone('triangle', 760, 1500, 0.06, 0.05, 0.02); },
+  gem: () => {
+    const now = performance.now();
+    gemStep = now - gemT < 500 ? Math.min(gemStep + 1, 14) : 0; gemT = now;
+    const semi = PENTA[gemStep % 5] + 12 * Math.floor(gemStep / 5);
+    tone('triangle', hz(semi), hz(semi), 0.09, 0.1);
+  },
+  levelup: () => [0, 4, 7, 12, 16].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.16, 0.14, i * 0.07)),
+  pick: () => { tone('sine', 660, 1320, 0.12, 0.16); tone('triangle', hz(12), hz(12), 0.2, 0.1, 0.08); },
+  hurt: () => { tone('square', 320, 90, 0.2, 0.08); noise(0.1, 900, 0.12); },
+  boom: () => { noise(0.35, 900, 0.3); tone('sine', 140, 45, 0.3, 0.25); },
+  warn: () => [0, 1, 2].forEach((i) => { tone('square', 880, 880, 0.12, 0.06, i * 0.3); tone('square', 660, 660, 0.12, 0.06, i * 0.3 + 0.15); }),
+  jump: () => tone('sine', 200, 600, 0.35, 0.12),
+  thud: () => { tone('sine', 110, 32, 0.45, 0.45); noise(0.3, 500, 0.35); },
+  bossdown: () => { noise(0.6, 1200, 0.3); [0, 4, 7, 12, 7, 12, 16, 19].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.18, 0.13, 0.1 + i * 0.08)); },
+  heal: () => [7, 12, 16].forEach((s, i) => tone('sine', hz(s), hz(s), 0.14, 0.12, i * 0.06)),
+  click: () => tone('sine', 700, 950, 0.05, 0.12),
+  clear: () => [0, 4, 7, 12, 9, 12, 16, 19, 24].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.25, 0.14, i * 0.11)),
+  over: () => [7, 4, 0, -5].forEach((s, i) => tone('triangle', hz(s), hz(s) * 0.97, 0.3, 0.13, i * 0.18)),
+};
+const GAP = { hit: 40, pop: 35, shoot: 60, gem: 30, boom: 80 };
+
+// 배경음: C - Am - F - G 진행에 통통 튀는 멜로디를 얹은 짧은 반복곡
+const BPM = 116, STEP = 60 / BPM / 2;
+const CHORDS = [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
+const MEL = [7, -1, 9, 7, 4, -1, 2, 4, 4, -1, 0, 2, 4, 2, 0, -1, 0, -1, 4, 0, 5, 4, 2, 0, 2, -1, 4, 7, 9, 7, 4, -1];
+let musicOn = false, musicTimer = null, nextNote = 0, step = 0;
+
+function schedule() {
+  while (nextNote < ctx.currentTime + 0.25) {
+    const bar = Math.floor(step / 8) % 4, ch = CHORDS[bar], i = step % 8, d = nextNote - ctx.currentTime;
+    if (i === 0 || i === 4) tone('triangle', hz(ch[0] - 24), hz(ch[0] - 24), STEP * 1.8, 0.5, d, musicBus);
+    if (i === 2 || i === 6) ch.forEach((s) => tone('sine', hz(s - 12), hz(s - 12), STEP * 0.9, 0.12, d, musicBus));
+    const m = MEL[step % 32];
+    if (m !== -1) tone('triangle', hz(m), hz(m), STEP * 0.9, 0.22, d, musicBus);
+    nextNote += STEP; step++;
+  }
+}
+
+export const Sound = {
+  unlock() {
+    init();
+    if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (ctx && musicOn && !musicTimer) this.music(true);
+  },
+  setEnabled(v) {
+    enabled = v;
+    if (master) master.gain.value = v ? 1 : 0;
+  },
+  get enabled() { return enabled; },
+  play(name) {
+    if (!ctx || !enabled || ctx.state !== 'running') return;
+    const now = performance.now();
+    if (GAP[name] && now - (last[name] || 0) < GAP[name]) return;
+    last[name] = now;
+    SFX[name]();
+  },
+  music(on) {
+    musicOn = on;
+    if (!ctx) return;
+    clearInterval(musicTimer); musicTimer = null;
+    if (on) {
+      nextNote = ctx.currentTime + 0.1;
+      musicTimer = setInterval(() => { if (ctx.state === 'running' && enabled) schedule(); else nextNote = ctx.currentTime + 0.1; }, 90);
+    }
+  },
+  suspend() { if (ctx) ctx.suspend().catch(() => {}); },
+  resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+  get musicOn() { return musicOn; },
+};

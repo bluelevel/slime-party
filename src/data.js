@@ -1,0 +1,73 @@
+// 게임 밸런스 데이터. 숫자를 바꾸려면 여기만 고치면 된다.
+
+export const CLEAR_TIME = 600;          // 10분 버티면 클리어
+
+export const ENEMIES = {
+  mint:  { tex: 'slime_mint',  r: 12, hp: 8,   speed: 52, dmg: 7,  xp: 1, color: 0x9ee6c4 },
+  grape: { tex: 'slime_grape', r: 10, hp: 6,   speed: 82, dmg: 6,  xp: 1, color: 0xc9b6ff },
+  peach: { tex: 'slime_peach', r: 17, hp: 32,  speed: 42, dmg: 12, xp: 3, color: 0xffbf8a },
+  berry: { tex: 'slime_berry', r: 22, hp: 95,  speed: 38, dmg: 16, xp: 6, color: 0xff9aa2 },
+};
+
+export const BOSSES = [
+  { at: 180, name: '대왕 슬라임', tex: 'boss1', r: 44, hp: 900,  speed: 46, dmg: 18, slam: 22, color: 0x8edfb8 },
+  { at: 360, name: '보라 대왕 슬라임', tex: 'boss2', r: 48, hp: 2600, speed: 50, dmg: 22, slam: 28, color: 0xb39cff },
+  { at: 540, name: '슬라임 킹', tex: 'boss3', r: 54, hp: 6000, speed: 54, dmg: 26, slam: 34, color: 0xffd56b },
+];
+
+// 슬라임 떼가 주인공을 빙 둘러싸고 몰려오는 시각(초)
+export const SWARMS = [90, 270, 450];
+
+export function spawnWeights(t) {
+  return [
+    ['mint', 10],
+    ['grape', t > 40 ? 6 : 0],
+    ['peach', t > 100 ? 3 + t / 120 : 0],
+    ['berry', t > 300 ? 2 + t / 200 : 0],
+  ];
+}
+export const spawnRate = (t) => Math.min(0.8 + t / 30, 16);       // 초당 등장 수
+export const maxEnemies = (t) => Math.min(40 + t * 0.5, 260);     // 동시에 있을 수 있는 수
+export const hpScale = (t) => 1 + (t / 60) * 0.32 + Math.pow(t / 60, 2) * 0.03;
+export const xpNeed = (lv) => Math.round(3 + lv * 2.5 + lv * lv * 0.35);
+
+// 무기: stats는 레벨별로 바뀌는 값만 적고, 앞 레벨 값을 이어받는다
+export const WEAPONS = {
+  star: {
+    name: '별 던지기', icon: 'ic_star',
+    desc: ['가장 가까운 슬라임에게 별을 던져요', '별이 더 아파요', '별을 2개씩 던져요', '더 빨리 던져요', '별 3개, 2마리까지 꿰뚫어요'],
+    stats: [{ dmg: 12, cd: 0.85, count: 1, pierce: 1, speed: 380 }, { dmg: 17 }, { count: 2 }, { cd: 0.65, dmg: 20 }, { count: 3, pierce: 2, dmg: 25 }],
+  },
+  heart: {
+    name: '하트 빙글빙글', icon: 'ic_heart',
+    desc: ['하트가 내 주위를 돌며 지켜줘요', '하트가 더 아파요', '하트가 3개가 돼요', '더 넓고 빠르게 돌아요', '하트 4개, 더 아파요'],
+    stats: [{ n: 2, dmg: 8, r: 62, spd: 2.8 }, { dmg: 12 }, { n: 3 }, { r: 78, spd: 3.4 }, { n: 4, dmg: 16 }],
+  },
+  bubble: {
+    name: '비눗방울 방패', icon: 'ic_bubble',
+    desc: ['가까이 온 슬라임을 계속 아프게, 느리게 해요', '방울이 커져요', '더 아파요', '더 커지고 더 느리게 해요', '훨씬 아프고 자주 터져요'],
+    stats: [{ r: 58, dmg: 4, cd: 0.55, slow: 0.15 }, { r: 68 }, { dmg: 7 }, { r: 82, slow: 0.3 }, { dmg: 11, cd: 0.45 }],
+  },
+  rocket: {
+    name: '팡팡 폭죽', icon: 'ic_rocket',
+    desc: ['폭죽을 쏘아 슬라임 무리를 펑!', '폭발이 더 세요', '폭죽 2발씩', '더 크게, 더 자주 터져요', '폭죽 3발, 훨씬 세요'],
+    stats: [{ dmg: 22, cd: 2.6, count: 1, area: 52 }, { dmg: 32 }, { count: 2 }, { area: 68, cd: 2.1 }, { count: 3, dmg: 44 }],
+  },
+};
+export const MAX_LV = 5;
+
+export const PASSIVES = {
+  boots:   { name: '날쌘 발',     icon: 'ic_boots',   desc: '이동 속도 +10%' },
+  feather: { name: '튼튼 깃털',   icon: 'ic_feather', desc: '최대 체력 +20, 체력 20 회복' },
+  magnet:  { name: '자석 부리',   icon: 'ic_magnet',  desc: '사탕 끌어오는 범위 +35%' },
+  power:   { name: '힘센 날개',   icon: 'ic_power',   desc: '모든 공격 +10%' },
+  clock:   { name: '재빠른 손',   icon: 'ic_clock',   desc: '공격 간격 -8%' },
+  clover:  { name: '네잎클로버',  icon: 'ic_clover',  desc: '경험치 +12%' },
+  honey:   { name: '꿀단지',      icon: 'ic_honey',   desc: '체력이 조금씩 차올라요' },
+};
+
+export function weaponStats(id, lv) {
+  const s = {};
+  for (let i = 0; i < lv; i++) Object.assign(s, WEAPONS[id].stats[i]);
+  return s;
+}

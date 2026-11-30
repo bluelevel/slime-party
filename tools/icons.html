@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><body>
+<script type="module">
+// 앱 아이콘 그리기. node tools/make-icons.js 가 이 페이지를 열어 PNG로 저장한다
+import { drawChick, drawSlime } from '../src/art.js';
+window.make = (size, maskable) => {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d'); const s = size / 100;
+  x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round';
+  const g = x.createLinearGradient(0, 0, 0, 100); g.addColorStop(0, '#fff6e6'); g.addColorStop(1, '#ffe1c2');
+  x.fillStyle = g;
+  if (maskable) x.fillRect(0, 0, 100, 100); else { x.beginPath(); x.roundRect(0, 0, 100, 100, 22); x.fill(); }
+  const k = maskable ? 0.78 : 1;
+  x.translate(50 * (1 - k), 50 * (1 - k)); x.scale(k, k);
+  drawSlime(x, 22, 72, 11, '#9ee6c4', { lw: 2 });
+  drawSlime(x, 79, 70, 12, '#ff9aa2', { lw: 2, angry: true });
+  drawChick(x, 50, 50, 26, { lw: 3.5 });
+  return c.toDataURL('image/png');
+};
+window.ready = true;
+</script>
