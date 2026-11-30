@@ -48,6 +48,7 @@ export class Game extends Phaser.Scene {
     this.texts = []; this.textPool = [];
     this.rings = [];
     this.grid = new Map();
+    this.maxR = 22;            // 지금 땅에 있는 적 중 가장 큰 반지름 (격자 검색을 이만큼 넓힌다)
     this.spawnAcc = 0;
     this.nextBoss = BOSSES.findIndex((b) => b.at > this.t); if (this.nextBoss < 0) this.nextBoss = BOSSES.length;
     this.nextSwarm = SWARMS.findIndex((s) => s > this.t); if (this.nextSwarm < 0) this.nextSwarm = SWARMS.length;
@@ -62,10 +63,6 @@ export class Game extends Phaser.Scene {
     this.hpFill = this.add.rectangle(0, 0, 36, 3.5, 0x7bd88f).setOrigin(0, 0.5);
     this.fxL.add([this.hpBg, this.hpFill]);
 
-    this.warnImg = this.add.image(0, 0, 'warn').setVisible(false);
-    this.auraL.add(this.warnImg);
-    this.bossShadow = this.add.image(0, 0, 'shadow').setVisible(false);
-    this.auraL.add(this.bossShadow);
 
     this.fxPuff = this.add.particles(0, 0, 'puff', {
       lifespan: { min: 280, max: 480 }, speed: { min: 40, max: 120 }, scale: { start: 0.55, end: 0.1 },
@@ -131,7 +128,6 @@ export class Game extends Phaser.Scene {
     if (c.kind === 'weapon') this.weapons[c.id] = (this.weapons[c.id] || 0) + 1;
     else if (c.kind === 'passive') {
       this.passives[c.id] = (this.passives[c.id] || 0) + 1;
-      if (c.id === 'feather') this.p.hp += 20;
     } else this.p.hp += 40;
     this.recalc();
     this.p.hp = Math.min(this.p.hp, this.p.maxHp);
@@ -257,8 +253,11 @@ export class Game extends Phaser.Scene {
       r: def.r, hp: def.hp, maxHp: def.hp, speed: def.speed, dmg: def.dmg, xp: 0, color: def.color, heavy: 8,
       boss: { def, state: 'chase', timer: 2.2 },
     });
+    // 그림자와 착지 표시는 보스마다 따로 (앞 보스가 살아 있을 때 다음 보스가 나와도 섞이지 않게)
+    e.shadow = this.add.image(0, 0, 'shadow').setScale(TS * def.r / 28);
+    e.warn = this.add.image(0, 0, 'warn').setVisible(false);
+    this.auraL.add([e.shadow, e.warn]);
     this.boss = e;
-    this.bossShadow.setVisible(true).setScale(TS * def.r / 28);
     this.banner = { text: `${def.name} 등장!`, until: this.t + 2.5, big: true };
     this.cam.shake(300, 0.008);
     Sound.play('thud');
@@ -278,13 +277,16 @@ export class Game extends Phaser.Scene {
   buildGrid() {
     const g = this.grid;
     for (const arr of g.values()) arr.length = 0;
+    let maxR = 0;
     for (const e of this.enemies) {
       if (!e.alive || e.air) continue;
+      if (e.r > maxR) maxR = e.r;
       const k = key(Math.floor(e.x / CELL), Math.floor(e.y / CELL));
       let arr = g.get(k);
       if (!arr) { arr = []; g.set(k, arr); }
       arr.push(e);
     }
+    this.maxR = maxR;
     if (g.size > 3000) { for (const [k, arr] of g) if (!arr.length) g.delete(k); }
   }
 
@@ -314,7 +316,7 @@ export class Game extends Phaser.Scene {
     // 서로 겹치지 않게 밀어내기
     for (const e of this.enemies) {
       if (!e.alive || e.air) continue;
-      this.query(e.x, e.y, e.r + 26, (o) => {
+      this.query(e.x, e.y, e.r + this.maxR, (o) => {
         if (o.sid <= e.sid) return;
         const dx = o.x - e.x, dy = o.y - e.y, min = (e.r + o.r) * 0.85, d2 = dx * dx + dy * dy;
         if (d2 >= min * min || d2 === 0) return;
@@ -325,7 +327,7 @@ export class Game extends Phaser.Scene {
       });
     }
     // 주인공과 닿기
-    this.query(p.x, p.y, p.r + 60, (e) => {
+    this.query(p.x, p.y, p.r + this.maxR, (e) => {
       const dx = e.x - p.x, dy = e.y - p.y, min = e.r * 0.8 + p.r;
       if (dx * dx + dy * dy < min * min) this.hurtPlayer(e.dmg);
     });
@@ -355,7 +357,7 @@ export class Game extends Phaser.Scene {
       if (b.timer <= 0) {
         b.state = 'jump'; b.dur = b.timer = 0.9; b.sx = e.x; b.sy = e.y; b.tx = p.x; b.ty = p.y;
         e.air = true;
-        this.warnImg.setPosition(b.tx, b.ty).setVisible(true).setScale(0).setAlpha(0.4);
+        e.warn.setPosition(b.tx, b.ty).setVisible(true).setScale(0).setAlpha(0.4);
         Sound.play('jump');
       }
     } else if (b.state === 'jump') {
@@ -363,18 +365,18 @@ export class Game extends Phaser.Scene {
       e.x = b.sx + (b.tx - b.sx) * k; e.y = b.sy + (b.ty - b.sy) * k;
       e.h = Math.sin(Math.PI * k) * 140;
       sx = 0.9; sy = 1.12;
-      this.warnImg.setScale(TS * (def.r + 46) / 60 * (0.3 + 0.7 * k)).setAlpha(0.4 + 0.6 * k);
+      e.warn.setScale(TS * (def.r + 46) / 60 * (0.3 + 0.7 * k)).setAlpha(0.4 + 0.6 * k);
       if (b.timer <= 0) this.bossLand(e);
     }
     e.img.setPosition(e.x, e.y - e.h).setDepth(e.y).setScale(TS * sx, TS * sy);
-    this.bossShadow.setPosition(e.x, e.y + def.r * 0.7).setAlpha(1 - e.h / 220);
+    e.shadow.setPosition(e.x, e.y + def.r * 0.7).setAlpha(1 - e.h / 220);
   }
 
   bossLand(e) {
     const b = e.boss, def = b.def, p = this.p;
     e.air = false; e.h = 0;
     b.state = 'chase'; b.timer = rand(2.2, 3.4);
-    this.warnImg.setVisible(false);
+    e.warn.setVisible(false);
     this.ring(e.x, e.y + def.r * 0.4, def.r + 50, 0xffffff, 0.45);
     this.fxPuff.explode(14, e.x, e.y + def.r * 0.6);
     this.cam.shake(260, 0.012);
@@ -420,6 +422,10 @@ export class Game extends Phaser.Scene {
       onComplete: () => { img.setVisible(false); this.enemyPool.push({ img }); },
     });
     this.fxPuff.explode(e.boss ? 24 : 4, e.x, e.y);
+    if (e.boss) {
+      e.shadow.destroy(); e.warn.destroy();
+      if (this.boss === e) this.boss = this.enemies.find((o) => o.alive && o.boss) || null;
+    }
     if (!drop) return;
     this.kills++;
     Sound.play('pop');
@@ -430,9 +436,6 @@ export class Game extends Phaser.Scene {
 
   bossDown(e) {
     const def = e.boss.def;
-    this.boss = null;
-    this.bossShadow.setVisible(false);
-    this.warnImg.setVisible(false);
     this.cam.shake(500, 0.015);
     Sound.play('bossdown');
     this.fxSpark.explode(40, e.x, e.y);
@@ -494,7 +497,7 @@ export class Game extends Phaser.Scene {
         const a = hs.ang + (i / c.n) * Math.PI * 2;
         const x = p.x + Math.cos(a) * c.r, y = p.y + Math.sin(a) * c.r;
         im.setPosition(x, y).setScale(TS * (1 + 0.1 * Math.sin(this.t * 10 + i)));
-        this.query(x, y, 40, (e) => {
+        this.query(x, y, 10 + this.maxR, (e) => {
           const min = e.r + 10;
           if ((e.x - x) ** 2 + (e.y - y) ** 2 < min * min && this.t - e.hitHeart > 0.42) {
             e.hitHeart = this.t;
@@ -512,7 +515,7 @@ export class Game extends Phaser.Scene {
       if (b.cd <= 0) {
         b.cd = c.cd * this.cdMul;
         let any = false;
-        this.query(p.x, p.y, c.r + 30, (e) => {
+        this.query(p.x, p.y, c.r + this.maxR, (e) => {
           const min = c.r + e.r * 0.5;
           if ((e.x - p.x) ** 2 + (e.y - p.y) ** 2 < min * min) {
             e.slowT = 0.7; e.slow = c.slow; any = true;
@@ -559,7 +562,7 @@ export class Game extends Phaser.Scene {
     for (const s of this.shots) {
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       s.img.setPosition(s.x, s.y).setRotation(this.t * 12);
-      this.query(s.x, s.y, 34, (e) => {
+      this.query(s.x, s.y, 7 + this.maxR, (e) => {
         if (s.dead || s.hit.has(e)) return;
         const min = e.r + 7;
         if ((e.x - s.x) ** 2 + (e.y - s.y) ** 2 < min * min) {
@@ -609,7 +612,7 @@ export class Game extends Phaser.Scene {
     this.fxSpark.explode(14, x, y);
     this.cam.shake(80, 0.003);
     Sound.play('boom');
-    this.query(x, y, c.area + 30, (e) => {
+    this.query(x, y, c.area + this.maxR, (e) => {
       const min = c.area + e.r * 0.5;
       if ((e.x - x) ** 2 + (e.y - y) ** 2 < min * min) this.hitEnemy(e, c.dmg, e.x - x, e.y - y, 260, true);
     });

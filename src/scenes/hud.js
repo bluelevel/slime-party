@@ -34,7 +34,10 @@ export class Hud extends Phaser.Scene {
     pg.fillStyle(0xffffff, 1); pg.fillCircle(0, 0, 21); pg.lineStyle(3, INKX, 1); pg.strokeCircle(0, 0, 21);
     pg.fillStyle(INKX, 1); pg.fillRoundedRect(-7, -8, 5, 16, 2); pg.fillRoundedRect(2, -8, 5, 16, 2);
     const pz = this.add.zone(0, 0, 52, 52).setInteractive({ useHandCursor: true });
-    pz.on('pointerup', () => { Sound.play('click'); this.pause(); });
+    let pzDown = false;   // 버튼 위에서 누른 손가락만 (조이스틱을 끌다가 버튼 위에서 떼면 무시)
+    pz.on('pointerdown', () => { pzDown = true; });
+    pz.on('pointerout', () => { pzDown = false; });
+    pz.on('pointerup', () => { if (!pzDown) return; pzDown = false; Sound.play('click'); this.pause(); });
     this.pauseBtn.add([pg, pz]);
     this.menu = null;
 
