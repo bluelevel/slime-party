@@ -1,0 +1,37 @@
+# firestore.rules 를 main에 푸시하면 Firebase에 자동으로 올린다.
+# 필요한 것: 저장소 비밀값 FIREBASE_SERVICE_ACCOUNT (서비스 계정 키 JSON 전체)
+name: Firestore 규칙 배포
+
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules, firebase.json, .github/workflows/firestore-rules.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 서비스 계정 키 준비
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then echo "::error::저장소 비밀값 FIREBASE_SERVICE_ACCOUNT 가 없습니다"; exit 1; fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
+      - name: 규칙 올리기
+        run: npx --yes firebase-tools@15.36.0 deploy --only firestore:rules --project ai-game-studio-5d7d6 --non-interactive
+      - name: 키 지우기
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
