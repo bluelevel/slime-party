@@ -1,10 +1,11 @@
 // 온라인이면 서버의 최신 파일을 쓰고(받은 것은 캐시에 저장), 오프라인이거나 서버가 2초 안에
 // 답하지 않으면 캐시로 연다. 늦게 온 서버 응답도 캐시에 저장되어 다음에 열 때 반영된다.
-const CACHE = 'slimeparty-v6';
+const CACHE = 'slimeparty-v7';   // src/version.js의 VERSION과 같은 숫자 (tools/lint.js가 검사)
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/phaser.min.js', 'fonts/jua.woff2',
   'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore-lite.js', 'vendor/firebase/firebase-remote-config.js', 'vendor/firebase/firebase-app-check.js',
   'src/main.js', 'src/ui.js', 'src/net.js', 'src/prog.js', 'src/data.js', 'src/art.js', 'src/audio.js',
+  'src/version.js', 'src/report.js', 'src/wake.js', 'src/update.js',
   'src/scenes/boot.js', 'src/scenes/title.js', 'src/scenes/game.js', 'src/scenes/hud.js', 'src/scenes/levelup.js', 'src/scenes/result.js', 'src/scenes/rank.js', 'src/scenes/nest.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -29,7 +30,9 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  // 새 버전 확인(update.js의 ?nosw)은 캐시를 거치지 않고 브라우저가 바로 받는다
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.searchParams.has('nosw')) return;
   const fromCache = () => caches.match(e.request, { ignoreSearch: true })
     .then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('./') : undefined));
   const net = fetch(e.request, { cache: 'no-cache' }).then((res) => {

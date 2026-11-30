@@ -1,0 +1,47 @@
+# main에 푸시할 때마다 게임을 폰 크기 브라우저에서 돌려 검사한다. 실패하면 Actions에 빨간불 + 메일 알림
+#  1) tools/lint.js   — sw.js 파일 목록, 버전, 글꼴 범위 (+ 이번 푸시에서 게임 파일을 바꿨으면 버전을 올렸는지)
+#  2) playtest check — 값 검사 (보스 판정, 카드 설명 = 실제 수치, 순위표·진행 저장, 오류 보고·판 기록 …)
+#  3) playtest late  — 후반 물량에서 쓰러질 때까지 오류 없이 도는지. 스크린샷은 실행 결과에 첨부
+name: 게임 검사
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 파일 검사
+        run: node tools/lint.js "${{ github.event.before }}"
+      - name: Playwright 설치
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: 값 검사
+        run: node tools/playtest.js shots check
+      - name: 후반 플레이
+        run: node tools/playtest.js shots late
+      - name: 스크린샷 올리기
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots/
+          if-no-files-found: ignore

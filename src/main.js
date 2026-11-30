@@ -1,4 +1,6 @@
+import './report.js';   // 오류 보고는 맨 먼저 (다른 모듈에서 난 오류도 잡히게)
 import { DPR, measureSafe, save } from './ui.js';
+import { Update } from './update.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
 import { Prog } from './prog.js';
@@ -40,6 +42,7 @@ window.__game = game;
 
 // 순위표는 게임이 뜬 뒤에 천천히 준비한다 (로그인 버튼을 누를 때 바로 팝업을 열 수 있게)
 setTimeout(() => Net.init(), 300);
+Update.start();
 
 let rt = 0;
 window.addEventListener('resize', () => {

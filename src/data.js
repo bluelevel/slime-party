@@ -10,6 +10,7 @@ export const TUNE = {
   boss_hp_mult: 1,       // 보스 체력 배수
   upgrade_cost_mult: 1,  // 강화 가격 배수
   notice: '',            // 타이틀에 띄울 공지 (비우면 안 보임)
+  ab: '',                // A/B 시험 그룹 이름 (Remote Config 조건으로 일부에게만 다른 값을 줄 때 판 기록에 같이 남김)
 };
 
 export const CLEAR_TIME = 300;          // 5분 버티면 클리어

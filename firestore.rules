@@ -3,6 +3,7 @@ rules_version = '2';
 // - 순위표(scores: 보통, scores_hard: 어려움): 누구나 볼 수 있고, 로그인한 사람은 자기 문서에만,
 //   기록은 좋아지는 쪽으로만 쓸 수 있다. 말이 안 되는 값(5분 초과, 점수 계산 불일치 등)은 받지 않는다
 // - 진행(users): 황금 모이·강화·친구들. 자기 것만 읽고 쓰며, 있는 강화·친구만, 받은 모이 합계는 줄거나 한 번에 2만 넘게 늘 수 없다
+// - 판 기록(runs)·오류 보고(errors): 로그인 없이도 새 문서만 만들 수 있다(읽기·고치기·지우기 불가). 모양과 크기를 엄격히 검사
 service cloud.firestore {
   match /databases/{database}/documents {
     function validScore(d) {
@@ -34,6 +35,39 @@ service cloud.firestore {
         && d.updated == request.time;
     }
 
+    function str(v, n) { return v is string && v.size() <= n; }
+    function num(v, lo, hi) { return v is number && v >= lo && v <= hi; }
+    function count(v, lo, hi) { return v is int && v >= lo && v <= hi; }
+    // uid는 비어 있거나(로그인 안 함) 보낸 사람 본인
+    function whoOk(d) { return str(d.uid, 128) && (d.uid == '' || (request.auth != null && d.uid == request.auth.uid)); }
+
+    // 판 기록 (game.js runRecord)
+    function validRun(d) {
+      return d.keys().hasOnly(['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives',
+          'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'ver', 'uid', 'created'])
+        && d.keys().hasAll(['mode', 'char', 'time', 'kills', 'level', 'won', 'ver', 'uid', 'created'])
+        && d.mode in ['normal', 'hard'] && d.char in ['chick', 'duck', 'penguin']
+        && num(d.time, 0, 300) && count(d.kills, 0, 99999) && count(d.level, 1, 999) && d.won is bool
+        && count(d.get('bosses', 0), 0, 20) && count(d.get('power', 0), 0, 50) && count(d.get('coins', 0), 0, 20000)
+        && d.get('upg', {}) is map && d.get('upg', {}).size() <= 12
+        && d.get('weapons', {}) is map && d.get('weapons', {}).size() <= 12
+        && d.get('passives', {}) is map && d.get('passives', {}).size() <= 20
+        && d.get('picks', []) is list && d.get('picks', []).size() <= 80
+        && d.get('lvAt', []) is list && d.get('lvAt', []).size() <= 80
+        && str(d.get('cause', ''), 20) && d.get('revived', false) is bool
+        && d.get('tune', {}) is map && d.get('tune', {}).size() <= 20 && str(d.get('ab', ''), 20)
+        && count(d.ver, 0, 1000000) && whoOk(d) && d.created == request.time;
+    }
+
+    // 오류 보고 (report.js)
+    function validError(d) {
+      return d.keys().hasOnly(['msg', 'stack', 'scene', 't', 'ua', 'app', 'ver', 'uid', 'created'])
+        && d.keys().hasAll(['msg', 'ver', 'uid', 'created'])
+        && str(d.msg, 200) && d.msg.size() > 0 && str(d.get('stack', ''), 1500) && str(d.get('scene', ''), 60)
+        && num(d.get('t', 0), 0, 1000) && str(d.get('ua', ''), 200) && d.get('app', false) is bool
+        && count(d.ver, 0, 1000000) && whoOk(d) && d.created == request.time;
+    }
+
     // 강화 단계: 없거나 0 이상 max 이하 정수
     function lv(m, k, max) {
       return !(k in m) || (m[k] is int && m[k] >= 0 && m[k] <= max);
@@ -53,6 +87,13 @@ service cloud.firestore {
         && request.auth.uid == uid
         && validScore(request.resource.data)
         && (resource == null || request.resource.data.score >= resource.data.score);
+    }
+
+    match /runs/{id} {
+      allow create: if validRun(request.resource.data);
+    }
+    match /errors/{id} {
+      allow create: if validError(request.resource.data);
     }
 
     match /users/{uid} {

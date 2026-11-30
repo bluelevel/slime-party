@@ -7,6 +7,8 @@ import { Prog } from '../prog.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net, scoreOf } from '../net.js';
+import { Report } from '../report.js';
+import { Wake } from '../wake.js';
 
 const CELL = 48;
 const key = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
@@ -18,7 +20,7 @@ export class Game extends Phaser.Scene {
   create() {
     const q = new URLSearchParams(location.search);
     this.dbg = q.has('debug')
-      ? { t: +q.get('t') || 0, god: q.has('god'), speed: +q.get('speed') || 1, lv: +q.get('lv') || 0 }
+      ? { t: +q.get('t') || 0, god: q.has('god'), speed: +q.get('speed') || 1, lv: +q.get('lv') || 0, report: q.has('fakenet') }
       : { t: 0, speed: 1, lv: 0 };
     this.cam = setupCam(this);
     this.cam.setBackgroundColor('#fdf1dc');
@@ -39,6 +41,10 @@ export class Game extends Phaser.Scene {
     this.rerolls = this.U.reroll || 0;
     this.revives = this.U.revive || 0;
     this.bossKills = 0;
+    // 판 기록(밸런스 분석용): 고른 카드 순서, 레벨이 오른 시각, 마지막에 맞은 것
+    this.picks = []; this.lvAt = []; this.cause = ''; this.revived = false;
+    Wake.set(true);
+    this.events.once('shutdown', () => Wake.set(false));
     this.weapons = { [this.ch.weapon]: 1 };
     this.passives = {};
     this.ws = { star: { cd: 0.4 }, heart: { ang: 0, imgs: [] }, bubble: { cd: 0, img: null }, rocket: { cd: 1.2 } };
@@ -139,6 +145,7 @@ export class Game extends Phaser.Scene {
   }
 
   applyChoice(c) {
+    if (this.picks.length < 80) this.picks.push(c.id);
     if (c.kind === 'weapon') this.weapons[c.id] = (this.weapons[c.id] || 0) + 1;
     else if (c.kind === 'passive') {
       this.passives[c.id] = (this.passives[c.id] || 0) + 1;
@@ -343,7 +350,7 @@ export class Game extends Phaser.Scene {
     // 주인공과 닿기
     this.query(p.x, p.y, p.r + this.maxR, (e) => {
       const dx = e.x - p.x, dy = e.y - p.y, min = e.r * 0.8 + p.r;
-      if (dx * dx + dy * dy < min * min) this.hurtPlayer(e.dmg);
+      if (dx * dx + dy * dy < min * min) this.hurtPlayer(e.dmg, e.boss ? e.boss.def.tex : e.type);
     });
     // 모양
     for (const e of this.enemies) {
@@ -396,16 +403,17 @@ export class Game extends Phaser.Scene {
     this.cam.shake(260, 0.012);
     Sound.play('thud');
     const dx = p.x - e.x, dy = p.y - e.y;
-    if (dx * dx + dy * dy < (def.r + 46) ** 2) { p.hurtCd = 0; this.hurtPlayer(def.slam); }
+    if (dx * dx + dy * dy < (def.r + 46) ** 2) { p.hurtCd = 0; this.hurtPlayer(def.slam, def.tex + '_slam'); }
     for (let i = 0; i < 3; i++) {
       const a = rand(0, Math.PI * 2);
       this.spawnEnemy(this.t > 200 ? 'peach' : 'mint', e.x + Math.cos(a) * (def.r + 20), e.y + Math.sin(a) * (def.r + 20));
     }
   }
 
-  hurtPlayer(dmg) {
+  hurtPlayer(dmg, from = '') {
     const p = this.p;
     if (this.dbg.god || p.hurtCd > 0 || this.over) return;
+    this.cause = from;
     p.hp -= dmg; p.hurtCd = 0.6;
     this.pImg.setTintFill(0xff6b6b);
     this.time.delayedCall(90, () => this.pImg.clearTint());
@@ -691,7 +699,7 @@ export class Game extends Phaser.Scene {
       it.img.setPosition(it.x, it.y + Math.sin(this.t * 3) * 2);
     }
     let need = xpNeed(this.level);
-    while (this.xp >= need) { this.xp -= need; this.level++; this.pending++; need = xpNeed(this.level); }
+    while (this.xp >= need) { this.xp -= need; this.level++; this.pending++; if (this.lvAt.length < 80) this.lvAt.push(Math.floor(this.t)); need = xpNeed(this.level); }
   }
 
   openLevelUp() {
@@ -756,6 +764,7 @@ export class Game extends Phaser.Scene {
 
   // 영구 강화 '한 번 더!': 체력 절반으로 일어나고 주변 슬라임을 밀어낸다
   revive() {
+    this.revived = true;
     const p = this.p;
     this.revives--;
     p.hp = Math.round(p.maxHp * 0.5); p.hurtCd = 2.5;
@@ -794,6 +803,19 @@ export class Game extends Phaser.Scene {
     this.time.delayedCall(1800, () => this.finish(true));
   }
 
+  // 판 기록 한 건 (firestore.rules의 validRun과 모양이 같아야 한다)
+  runRecord(rec) {
+    const ints = (m) => { const o = {}; for (const k in m) o[k] = Math.floor(m[k]) || 0; return o; };
+    const tune = {};
+    for (const k in this.tune) if (typeof this.tune[k] === 'number') tune[k] = this.tune[k];
+    return {
+      mode: this.mode, char: this.chId, time: Math.round(rec.time * 10) / 10, kills: rec.kills, level: rec.level,
+      won: rec.won, bosses: this.bossKills, power: Prog.power(), upg: ints(this.U), weapons: ints(this.weapons), passives: ints(this.passives),
+      picks: this.picks.slice(0, 80), lvAt: this.lvAt.slice(0, 80), cause: rec.won ? '' : String(this.cause).slice(0, 20),
+      revived: this.revived, coins: rec.coins, tune, ab: String(this.tune.ab || '').slice(0, 20),
+    };
+  }
+
   finish(won) {
     const d = save.data;
     const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
@@ -801,6 +823,8 @@ export class Game extends Phaser.Scene {
     const cheat = this.dbg.t > 0 || this.dbg.lv > 0 || this.dbg.god;
     const reward = cheat ? { coins: 0, unlocked: [] } : Prog.finishRun({ time: rec.time, kills: rec.kills, bosses: this.bossKills, won, mode: this.mode });
     rec.coins = reward.coins; rec.unlocked = reward.unlocked; rec.cheat = cheat;
+    Wake.set(false);
+    if (!cheat || this.dbg.report) Report.push('runs', this.runRecord(rec));
     if (!cheat) {
       rec.newTime = rec.time > d.bestTime;
       rec.newKills = rec.kills > d.bestKills;

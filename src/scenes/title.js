@@ -3,6 +3,7 @@ import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } f
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
+import { Update } from '../update.js';
 import { CHARS, TUNE } from '../data.js';
 
 export class Title extends Phaser.Scene {
@@ -73,6 +74,11 @@ export class Title extends Phaser.Scene {
     this.drawNotice(w);
     this.offNet = Net.onChange(() => { this.drawCoins(w); this.drawNotice(w); });
     this.events.once('shutdown', () => this.offNet());
+    // 새 버전 알림 (맨 아래, 엄지 닿는 곳). 판 도중에는 띄우지 않는다
+    this.updateBtn = null;
+    this.drawUpdate(w, h);
+    this.offUpdate = Update.onChange(() => this.drawUpdate(w, h));
+    this.events.once('shutdown', () => this.offUpdate());
     const nest = this.scene.get('Nest');
     const onNestStop = () => { if (this.sys.isActive()) this.scene.restart(); };
     nest.events.on('shutdown', onNestStop);
@@ -92,6 +98,15 @@ export class Title extends Phaser.Scene {
     this.coinG.fillStyle(0xffffff, 0.92); this.coinG.fillRoundedRect(x - cw, y - 17, cw, 34, 17);
     this.coinG.lineStyle(2.5, INKX, 1); this.coinG.strokeRoundedRect(x - cw, y - 17, cw, 34, 17);
     this.coinIc.setPosition(x - cw + 20, y);
+  }
+
+  drawUpdate(w, h) {
+    if (!Update.ready || this.updateBtn) return;
+    const y = h - SAFE.bottom - 26;
+    const b = button(this, w / 2, y, Math.min(w - 40, 300), 40, '새 버전이 나왔어요! 눌러서 바꾸기', 0x7bd88f, () => Update.apply(), 17, () => Sound.play('click'));
+    b.setDepth(h + 20).setScale(0.6);
+    this.tweens.add({ targets: b, scale: 1, duration: 360, ease: 'Back.easeOut' });
+    this.updateBtn = b;
   }
 
   drawNotice(w) {

@@ -1,10 +1,12 @@
 // Firebase(구글 로그인 + Firestore): 순위표와 영구 진행 저장. 게임은 이게 없어도, 오프라인이어도 그대로 돌아간다.
 // SDK는 vendor/firebase 에 같이 배포하고, 게임이 뜬 뒤 뒤늦게 불러온다.
 // - 순위표: 모드마다 컬렉션 하나(scores, scores_hard), 사람마다 문서 하나에 최고 판만. 점수 = 버틴 초 × 100000 + 처치 수
+// - 오류 보고(errors)·판 기록(runs): report.js가 모아 두면 addDoc으로 보낸다 (쓰기만, 읽기는 콘솔에서)
 // - 진행: users/{uid} 에 황금 모이·강화·친구들. 기기와 서버 중 earned(받은 모이 합계)가 큰 쪽을 따른다
 import { save } from './ui.js';
 import { CLEAR_TIME, TUNE } from './data.js';
 import { Prog } from './prog.js';
+import { Report } from './report.js';
 
 const CONFIG = {
   apiKey: 'AIzaSyBHHDZS6syd1KQkp6KvXol58fwqh2S1Pmc',
@@ -28,7 +30,7 @@ const listeners = new Set();
 
 // ---------- 시험용 가짜 서버 (?debug&fakenet) ----------
 function fakeBackend() {
-  const store = { scores: new Map(), scores_hard: new Map(), users: new Map() };
+  const store = { scores: new Map(), scores_hard: new Map(), users: new Map(), runs: [], errors: [] };
   const seed = (col, uid, d) => store[col].set(uid, { ...d, score: scoreOf(d) });
   seed('scores', 'f1', { name: '노랑 삐약이', time: 300, kills: 2100, level: 31, won: true, power: 27 });
   seed('scores', 'f2', { name: '민트초코', time: 244.2, kills: 1500, level: 24, won: false, power: 8 });
@@ -42,6 +44,7 @@ function fakeBackend() {
     get: async (col, uid) => (store[col].has(uid) ? { ...store[col].get(uid) } : null),
     set: async (col, uid, d) => { store[col].set(uid, JSON.parse(JSON.stringify(d))); },
     top: async (col, n) => [...store[col].entries()].map(([uid, d]) => ({ uid, ...d })).sort((a, b) => b.score - a.score).slice(0, n),
+    add: async (col, d) => { store[col].push(JSON.parse(JSON.stringify(d))); },
     above: async (col, score) => [...store[col].values()].filter((d) => d.score > score).length,
   };
 }
@@ -59,7 +62,7 @@ export const Net = {
     if (this.state !== 'off') return;
     Prog.onSave = () => this.saveProgressSoon();
     const q = new URLSearchParams(location.search);
-    if (q.has('debug') && q.has('fakenet')) { this.fake = fakeBackend(); this.state = 'ready'; this.emit(); return; }
+    if (q.has('debug') && q.has('fakenet')) { this.fake = fakeBackend(); this.state = 'ready'; Report.setSender((c, d) => this.addDoc(c, d)); this.emit(); return; }
     this.state = 'loading';
     try {
       const [app, au, fs, rc, ac] = await Promise.all([
@@ -79,6 +82,7 @@ export const Net = {
         this.onLogin();
       });
       this.state = 'ready';
+      Report.setSender((c, d) => this.addDoc(c, d));   // 모아 둔 오류·판 기록 보내기
     } catch (e) {
       console.warn('순위표를 불러오지 못했어요', e);
       this.state = 'error';
@@ -202,6 +206,12 @@ export const Net = {
   async setDoc(col, uid, d) {
     if (this.fake) return this.fake.set(col, uid, d);
     return F.setDoc(F.doc(db, col, uid), { ...d, updated: F.serverTimestamp() });
+  },
+  // 새 문서 하나 (오류 보고·판 기록). 로그인했으면 uid를 같이 남긴다
+  async addDoc(col, d) {
+    const doc = { ...d, uid: this.user ? this.user.uid : '' };
+    if (this.fake) return this.fake.add(col, doc);
+    return F.addDoc(F.collection(db, col), { ...doc, created: F.serverTimestamp() });
   },
   async countAbove(col, score) {
     if (this.fake) return this.fake.above(col, score);

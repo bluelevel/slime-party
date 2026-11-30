@@ -2,6 +2,7 @@
 import { WEAPONS, PASSIVES, xpNeed } from '../data.js';
 import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
 import { Sound } from '../audio.js';
+import { Wake } from '../wake.js';
 
 const JOY_R = 52;
 
@@ -84,6 +85,7 @@ export class Hud extends Phaser.Scene {
     if (this.paused || this.g.over) return;
     this.paused = true;
     this.releaseJoy();
+    Wake.set(false);   // 쉬는 동안은 화면이 꺼져도 된다
     if (!this.g.inLevelUp) this.scene.pause('Game');
     const { w, h } = viewSize(this);
     const m = this.add.container(0, 0);
@@ -107,6 +109,7 @@ export class Hud extends Phaser.Scene {
     Sound.play('click');
     if (this.menu) { this.menu.destroy(); this.menu = null; }
     this.paused = false;
+    Wake.set(true);
     if (!this.g.inLevelUp) this.scene.resume('Game');
   }
 

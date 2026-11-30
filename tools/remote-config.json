@@ -5,5 +5,6 @@
   "enemy_hp_mult":     { "value": "1",  "description": "슬라임 체력 배수 (0.1~10)" },
   "boss_hp_mult":      { "value": "1",  "description": "보스 체력 배수 (0.1~10)" },
   "upgrade_cost_mult": { "value": "1",  "description": "강화 가격 배수 (0.1~10)" },
-  "notice":            { "value": "",   "description": "타이틀 공지 (40자까지, 비우면 안 보임)" }
+  "notice":            { "value": "",   "description": "타이틀 공지 (40자까지, 비우면 안 보임)" },
+  "ab":                { "value": "",   "description": "A/B 시험 그룹 이름 (조건으로 일부 사용자에게만 값을 주면 판 기록 runs.ab에 남음)" }
 }

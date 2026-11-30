@@ -19,4 +19,4 @@
 - 주아체 Jua (SIL Open Font License 1.1) — `fonts/`, 한글 2350자로 줄여서 사용
 
 ## 설정
-Firebase·Google Cloud·GitHub 설정은 [docs/설정.md](docs/설정.md) 참고.
+Firebase·Google Cloud·GitHub 설정은 [docs/설정.md](docs/설정.md), 코드 구조와 시험은 [docs/기술.md](docs/기술.md) 참고.

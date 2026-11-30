@@ -122,6 +122,15 @@ fs.mkdirSync(out, { recursive: true });
 
   if (mode === 'check') {
     // 값 검사: 오류 없이 돌아가도 결과가 틀린 버그를 잡는다. 하나라도 틀리면 종료 코드 1
+    // 화면 꺼짐 막기(Wake Lock)는 헤드리스 브라우저에 없어서 가짜로 넣고 잡고/푸는 횟수를 센다
+    await p.addInitScript(() => {
+      window.__wake = { req: 0, rel: 0 };
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+        window.__wake.req++;
+        const ls = [];
+        return { addEventListener: (k, f) => ls.push(f), release: async () => { window.__wake.rel++; ls.forEach((f) => f()); } };
+      } } });
+    });
     await p.goto(BASE + '/?debug&play&god&fakenet');
     await wait(1500);
 
@@ -319,6 +328,54 @@ fs.mkdirSync(out, { recursive: true });
       await Net.signOut();
       Prog.replace(saved);
       save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {};
+      return out;
+    }));
+
+    // 12) 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림
+    results.push(...await p.evaluate(async () => {
+      const out = [];
+      const { Wake } = await import('/src/wake.js');
+      const { Report } = await import('/src/report.js');
+      const { Update } = await import('/src/update.js');
+      const { VERSION } = await import('/src/version.js');
+      const { Net } = await import('/src/net.js');
+      const hud = window.__game.scene.getScene('Hud'), g = window.__game.scene.getScene('Game');
+      const tick = () => new Promise((r) => setTimeout(r, 50));
+      out.push([Wake.want && Wake.held, '화면 꺼짐 막기: 판 도중에는 켜짐']);
+      hud.pause(); await tick();
+      out.push([!Wake.want && !Wake.held, '화면 꺼짐 막기: 일시정지하면 풀림']);
+      hud.resumeGame(); await tick();
+      out.push([Wake.want && Wake.held && window.__wake.req >= 2, '화면 꺼짐 막기: 계속하면 다시 켜짐']);
+
+      const errs = Net.fake.store.errors;
+      const n0 = errs.length;
+      window.dispatchEvent(new ErrorEvent('error', { message: '시험 오류', error: new Error('시험 오류') }));
+      window.dispatchEvent(new ErrorEvent('error', { message: '시험 오류', error: new Error('시험 오류') }));
+      await tick();
+      const e = errs[errs.length - 1];
+      out.push([errs.length === n0 + 1 && e.msg === '시험 오류' && e.ver === VERSION && e.scene.includes('Game') && typeof e.ua === 'string',
+        `오류 보고: 한 번만 보내고 화면·버전을 같이 남김 (${errs.length - n0}건)`]);
+      const errKeys = ['msg', 'stack', 'scene', 't', 'ua', 'app', 'ver', 'uid'];
+      out.push([Object.keys(e).every((k) => errKeys.includes(k)) && e.stack.length <= 1500, '오류 보고: 규칙(validError)이 받는 모양']);
+
+      g.dbg.god = false; g.p.hurtCd = 0; g.p.hp = 999; g.hurtPlayer(1, 'grape'); g.dbg.god = true; g.p.hp = g.p.maxHp;
+      const rec = g.runRecord({ time: 123.456, kills: 77, level: 9, won: false, coins: 31 });
+      const runKeys = ['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives', 'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab'];
+      const ints = (m) => Object.values(m).every(Number.isInteger);
+      out.push([Object.keys(rec).every((k) => runKeys.includes(k)) && rec.time === 123.5 && rec.cause === 'grape' && rec.picks.length > 0
+        && ints(rec.upg) && ints(rec.weapons) && Object.keys(rec.tune).length <= 20 && typeof rec.tune.spawn_mult === 'number',
+        `판 기록: 규칙(validRun)이 받는 모양, 고른 카드 ${rec.picks.length}장, 마지막에 맞은 것 ${rec.cause}`]);
+      const r0 = Net.fake.store.runs.length;
+      Report.push('runs', rec); await tick();
+      const sent = Net.fake.store.runs[r0];
+      out.push([sent && sent.ver === VERSION && sent.uid === '' && sent.kills === 77, '판 기록: 서버로 보냄 (로그인 안 했으면 uid 빈칸)']);
+
+      const realFetch = window.fetch;
+      const same = await Update.check();
+      window.fetch = async () => new Response(`export const VERSION = ${VERSION + 1};`);
+      const newer = await Update.check();
+      window.fetch = realFetch;
+      out.push([!same && newer && Update.latest === VERSION + 1, `새 버전 알림: 같은 버전이면 조용, 서버가 ${VERSION + 1}이면 알림`]);
       return out;
     }));
 

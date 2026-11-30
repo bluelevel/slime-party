@@ -11,7 +11,7 @@ const t = await rc.getTemplate().catch(() => rc.createTemplateFromJSON(JSON.stri
 const added = [];
 for (const [k, p] of Object.entries(want)) {
   if (t.parameters[k]) continue;
-  t.parameters[k] = { defaultValue: { value: p.value }, description: p.description, valueType: k === 'notice' ? 'STRING' : 'NUMBER' };
+  t.parameters[k] = { defaultValue: { value: p.value }, description: p.description, valueType: /^-?\d+(\.\d+)?$/.test(p.value) ? 'NUMBER' : 'STRING' };
   added.push(k);
 }
 if (!added.length) { console.log('모든 매개변수가 이미 있어요. 바꾼 것 없음'); process.exit(0); }
