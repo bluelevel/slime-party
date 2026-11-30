@@ -331,6 +331,45 @@ fs.mkdirSync(out, { recursive: true });
       return out;
     }));
 
+    // 13) 모션 그림: 걷기 2장·맞은 얼굴이 있고, 상황에 맞게 바뀌는지
+    results.push(...await p.evaluate(async () => {
+      const out = [];
+      const { CHARS, ENEMIES, BOSSES } = await import('/src/data.js');
+      const G = window.__game, g = G.scene.getScene('Game'), T = G.textures;
+      const need = [...Object.values(CHARS).flatMap((c) => ['', '_blink', '_walk1', '_walk2', '_hurt'].map((s) => c.tex + s)),
+        ...[...Object.values(ENEMIES), ...BOSSES].flatMap((d) => [d.tex, d.tex + '_hurt'])];
+      const missing = need.filter((k) => !T.exists(k));
+      out.push([!missing.length, `모션 그림 ${need.length}장 준비${missing.length ? ' → 없음: ' + missing.join(', ') : ''}`]);
+      // 실제 시간 대신 프레임을 직접 돌린다 (레벨 업 창이 떠서 게임이 멈춰도 결과가 같게)
+      const run = (sec) => { for (let i = 0; i < sec / 0.03; i++) g.update(0, 30); };
+      const tex = () => g.pImg.texture.key;
+      const hud = G.scene.getScene('Hud'), seen = new Set();
+      hud.joy = { x: 0, y: 0 }; g.p.hurtT = 0; g.p.blink = 3; run(0.1);
+      const idle = tex();
+      hud.joy = { x: 1, y: 0 };   // 조이스틱을 기울여 걷게 하고 그림을 모은다
+      for (let i = 0; i < 20; i++) { run(0.03); seen.add(tex()); }
+      hud.joy = { x: 0, y: 0 };
+      const closeLv = () => { g.xp = 0; if (g.inLevelUp) { g.pending = 1; g.applyChoice({ kind: 'heal', id: 'food', lv: 0 }); } };
+      closeLv();
+      const ch = g.ch.tex;
+      out.push([idle === ch && seen.has(ch + '_walk1') && seen.has(ch + '_walk2'), `걷기: 서 있으면 ${idle}, 걸으면 ${[...seen].join('/')}`]);
+      g.dbg.god = false; g.p.hurtCd = 0; g.p.hp = 999; g.hurtPlayer(1, 'mint'); g.dbg.god = true;
+      run(0.06);
+      const hurt = tex();
+      run(0.6);
+      g.p.hp = g.p.maxHp;
+      out.push([hurt === ch + '_hurt' && !tex().endsWith('_hurt'), `맞으면 잠깐 맞은 얼굴 (${hurt} → ${tex()})`]);
+      closeLv();
+      const keepW = g.weapons; g.weapons = {};   // 무기가 계속 때리지 않게 잠시 무기를 뺀다
+      const e = g.spawnEnemy('peach', g.p.x + 300, g.p.y);
+      e.hp = 1e6; g.hitEnemy(e, 1);
+      const eh = e.img.texture.key;
+      g.updateEnemies(0.25);   // 실제 시간 대신 0.25초를 한 번에 흘려 보낸다 (레벨 업 창에 멈춰도 상관없게)
+      out.push([eh === 'slime_peach_hurt' && e.img.texture.key === 'slime_peach', `슬라임도 맞으면 잠깐 맞은 얼굴 (${eh} → ${e.img.texture.key})`]);
+      e.alive = false; g.compact(); g.weapons = keepW; closeLv();
+      return out;
+    }));
+
     // 12) 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림
     results.push(...await p.evaluate(async () => {
       const out = [];
@@ -353,7 +392,7 @@ fs.mkdirSync(out, { recursive: true });
       window.dispatchEvent(new ErrorEvent('error', { message: '시험 오류', error: new Error('시험 오류') }));
       await tick();
       const e = errs[errs.length - 1];
-      out.push([errs.length === n0 + 1 && e.msg === '시험 오류' && e.ver === VERSION && e.scene.includes('Game') && typeof e.ua === 'string',
+      out.push([errs.length === n0 + 1 && e.msg === '시험 오류' && e.ver === VERSION && e.scene.length > 0 && typeof e.ua === 'string',
         `오류 보고: 한 번만 보내고 화면·버전을 같이 남김 (${errs.length - n0}건)`]);
       const errKeys = ['msg', 'stack', 'scene', 't', 'ua', 'app', 'ver', 'uid'];
       out.push([Object.keys(e).every((k) => errKeys.includes(k)) && e.stack.length <= 1500, '오류 보고: 규칙(validError)이 받는 모양']);

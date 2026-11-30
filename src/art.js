@@ -57,25 +57,38 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
   c.fillStyle = 'rgba(255,255,255,.65)';
   c.beginPath(); c.ellipse(cx - s * 0.45, cy - s * 0.5, s * 0.2, s * 0.11, -0.6, 0, TAU); c.fill();
   circle(c, cx - s * 0.18, cy - s * 0.68, s * 0.05); c.fill();
-  // 눈
+  // 눈 (맞은 얼굴이면 질끈 감은 > < 눈)
   const ey = cy - s * 0.05, ex = s * 0.36, er = Math.max(1.6, s * 0.13);
-  c.fillStyle = INK;
-  circle(c, cx - ex, ey, er); c.fill();
-  circle(c, cx + ex, ey, er); c.fill();
-  c.fillStyle = '#fff';
-  circle(c, cx - ex + er * 0.35, ey - er * 0.35, er * 0.38); c.fill();
-  circle(c, cx + ex + er * 0.35, ey - er * 0.35, er * 0.38); c.fill();
+  if (o.hurt) {
+    c.strokeStyle = INK; c.lineWidth = Math.max(1.8, lw * 0.85);
+    const k = er * 1.3;
+    c.beginPath();
+    c.moveTo(cx - ex - k, ey - k); c.lineTo(cx - ex + k * 0.6, ey); c.lineTo(cx - ex - k, ey + k);
+    c.moveTo(cx + ex + k, ey - k); c.lineTo(cx + ex - k * 0.6, ey); c.lineTo(cx + ex + k, ey + k);
+    c.stroke();
+  } else {
+    c.fillStyle = INK;
+    circle(c, cx - ex, ey, er); c.fill();
+    circle(c, cx + ex, ey, er); c.fill();
+    c.fillStyle = '#fff';
+    circle(c, cx - ex + er * 0.35, ey - er * 0.35, er * 0.38); c.fill();
+    circle(c, cx + ex + er * 0.35, ey - er * 0.35, er * 0.38); c.fill();
+  }
   // 볼터치
   c.fillStyle = 'rgba(255,120,150,.35)';
   c.beginPath(); c.ellipse(cx - s * 0.6, cy + s * 0.2, s * 0.15, s * 0.09, 0, 0, TAU); c.fill();
   c.beginPath(); c.ellipse(cx + s * 0.6, cy + s * 0.2, s * 0.15, s * 0.09, 0, 0, TAU); c.fill();
-  // 입
+  // 입 (맞은 얼굴이면 동그랗게 벌린 입)
   c.strokeStyle = INK; c.lineWidth = Math.max(1.5, lw * 0.7);
+  if (o.hurt) {
+    c.fillStyle = '#8a3a40';
+    c.beginPath(); c.ellipse(cx, cy + s * 0.3, s * 0.13, s * 0.11, 0, 0, TAU); c.fill(); c.stroke();
+  }
   c.beginPath();
-  if (o.angry) c.arc(cx, cy + s * 0.32, s * 0.14, Math.PI * 1.15, Math.PI * 1.85);
+  if (o.hurt) { /* 입은 위에서 그림 */ } else if (o.angry) c.arc(cx, cy + s * 0.32, s * 0.14, Math.PI * 1.15, Math.PI * 1.85);
   else c.arc(cx, cy + s * 0.14, s * 0.13, Math.PI * 0.15, Math.PI * 0.85);
   c.stroke();
-  if (o.angry) {
+  if (o.angry && !o.hurt) {
     c.lineWidth = Math.max(2, lw * 0.85);
     c.beginPath();
     c.moveTo(cx - s * 0.62, cy - s * 0.42); c.lineTo(cx - s * 0.18, cy - s * 0.24);
@@ -112,14 +125,16 @@ export function drawChick(c, cx, cy, r, o = {}) {
     c.beginPath(); c.ellipse(cx, cy + r * 1.02, r * 0.95, r * 0.3, 0, 0, TAU); c.fill();
   }
   c.strokeStyle = INK; c.lineWidth = o.lw || 3;
-  // 발
+  // 발: 걷는 그림(step -1 / 1)에서는 한쪽 발을 들고 앞으로
+  const lift = (side) => (o.step === side ? r * 0.2 : 0), fwd = (side) => (o.step === side ? r * 0.1 : 0);
   c.fillStyle = B.foot;
-  c.beginPath(); c.ellipse(cx - r * 0.38, cy + r * 0.98, r * 0.24, r * 0.13, 0, 0, TAU); c.fill(); c.stroke();
-  c.beginPath(); c.ellipse(cx + r * 0.38, cy + r * 0.98, r * 0.24, r * 0.13, 0, 0, TAU); c.fill(); c.stroke();
-  // 날개
+  c.beginPath(); c.ellipse(cx - r * 0.38 + fwd(-1), cy + r * 0.98 - lift(-1), r * 0.24, r * 0.13, o.step === -1 ? -0.3 : 0, 0, TAU); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(cx + r * 0.38 + fwd(1), cy + r * 0.98 - lift(1), r * 0.24, r * 0.13, o.step === 1 ? -0.3 : 0, 0, TAU); c.fill(); c.stroke();
+  // 날개: flap이면 위로 파닥, 맞은 얼굴이면 번쩍 든다
+  const up = o.hurt ? 1 : o.flap ? 0.6 : 0;
   c.fillStyle = B.wing;
-  c.beginPath(); c.ellipse(cx - r * 0.98, cy + r * 0.2, r * 0.3, r * 0.42, 0.5, 0, TAU); c.fill(); c.stroke();
-  c.beginPath(); c.ellipse(cx + r * 0.98, cy + r * 0.2, r * 0.3, r * 0.42, -0.5, 0, TAU); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(cx - r * (0.98 + up * 0.1), cy + r * (0.2 - up * 0.35), r * 0.3, r * 0.42, 0.5 + up * 0.7, 0, TAU); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(cx + r * (0.98 + up * 0.1), cy + r * (0.2 - up * 0.35), r * 0.3, r * 0.42, -0.5 - up * 0.7, 0, TAU); c.fill(); c.stroke();
   // 몸
   c.fillStyle = B.body;
   circle(c, cx, cy, r); c.fill(); c.stroke();
@@ -143,7 +158,16 @@ export function drawChick(c, cx, cy, r, o = {}) {
   // 눈
   const ey = cy - r * 0.12;
   c.fillStyle = INK;
-  if (o.blink) {
+  if (o.hurt) {
+    // 질끈 감은 > < 눈
+    const k = r * 0.13;
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(cx - r * 0.38 - k, ey - k); c.lineTo(cx - r * 0.38 + k * 0.7, ey); c.lineTo(cx - r * 0.38 - k, ey + k);
+    c.moveTo(cx + r * 0.38 + k, ey - k); c.lineTo(cx + r * 0.38 - k * 0.7, ey); c.lineTo(cx + r * 0.38 + k, ey + k);
+    c.stroke();
+    c.lineWidth = o.lw || 3;
+  } else if (o.blink) {
     c.lineWidth = 2.4;
     c.beginPath(); c.arc(cx - r * 0.38, ey, r * 0.13, Math.PI * 0.1, Math.PI * 0.9); c.stroke();
     c.beginPath(); c.arc(cx + r * 0.38, ey, r * 0.13, Math.PI * 0.1, Math.PI * 0.9); c.stroke();
@@ -155,10 +179,21 @@ export function drawChick(c, cx, cy, r, o = {}) {
     circle(c, cx - r * 0.33, ey - r * 0.06, r * 0.06); c.fill();
     circle(c, cx + r * 0.43, ey - r * 0.06, r * 0.06); c.fill();
   }
-  // 부리
+  // 부리 (맞은 얼굴이면 아래로 벌린 입이 보인다)
+  if (o.hurt) {
+    c.fillStyle = '#8a3a40'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(cx, cy + r * 0.38, r * 0.16, r * 0.14, 0, 0, TAU); c.fill(); c.stroke();
+  }
   c.fillStyle = B.beak; c.lineWidth = 2;
   if (B.bill === 'flat') { c.beginPath(); c.ellipse(cx, cy + r * 0.2, r * 0.34, r * 0.15, 0, 0, TAU); c.fill(); c.stroke(); }
   else { c.beginPath(); c.moveTo(cx - r * 0.2, cy + r * 0.1); c.lineTo(cx + r * 0.2, cy + r * 0.1); c.lineTo(cx, cy + r * 0.38); c.closePath(); c.fill(); c.stroke(); }
+  if (o.hurt) {
+    c.fillStyle = '#9fd8ff'; c.lineWidth = 1.6;
+    c.beginPath(); c.moveTo(cx + r * 0.95, cy - r * 0.75);
+    c.quadraticCurveTo(cx + r * 1.2, cy - r * 0.4, cx + r * 0.95, cy - r * 0.35);
+    c.quadraticCurveTo(cx + r * 0.7, cy - r * 0.4, cx + r * 0.95, cy - r * 0.75);
+    c.fill(); c.stroke();
+  }
   // 볼
   c.fillStyle = 'rgba(255,130,150,.45)';
   c.beginPath(); c.ellipse(cx - r * 0.66, cy + r * 0.22, r * 0.17, r * 0.11, 0, 0, TAU); c.fill();
@@ -184,15 +219,21 @@ function iconBase(c, w, col) {
 
 export function makeArt(scene) {
   // 주인공 삐약이
-  tex(scene, 'chick', 48, 52, (c) => drawChick(c, 24, 26, 16));
-  tex(scene, 'chick_blink', 48, 52, (c) => drawChick(c, 24, 26, 16, { blink: true }));
-  for (const kind of ['duck', 'penguin']) {
-    tex(scene, kind, 48, 52, (c) => drawChick(c, 24, 26, 16, { kind }));
-    tex(scene, kind + '_blink', 48, 52, (c) => drawChick(c, 24, 26, 16, { kind, blink: true }));
+  // 새 친구마다: 서 있기, 눈 깜빡, 걷기 2장(왼발·오른발, 두 번째는 날개 파닥), 맞은 얼굴
+  for (const kind of ['chick', 'duck', 'penguin']) {
+    tex(scene, kind, 56, 52, (c) => drawChick(c, 28, 26, 16, { kind }));
+    tex(scene, kind + '_blink', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, blink: true }));
+    tex(scene, kind + '_walk1', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, step: -1 }));
+    tex(scene, kind + '_walk2', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, step: 1, flap: true }));
+    tex(scene, kind + '_hurt', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, hurt: true }));
   }
 
   // 슬라임들
-  const sl = (key, s, col, o) => tex(scene, key, s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
+  // 슬라임·보스마다 맞은 얼굴(_hurt)도 같이
+  const sl = (key, s, col, o = {}) => {
+    tex(scene, key, s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
+    tex(scene, key + '_hurt', s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, { ...o, hurt: true }));
+  };
   sl('slime_mint', 12, '#9ee6c4');
   sl('slime_grape', 10, '#c9b6ff');
   sl('slime_peach', 17, '#ffbf8a', { angry: true });

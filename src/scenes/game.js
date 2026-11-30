@@ -11,6 +11,7 @@ import { Report } from '../report.js';
 import { Wake } from '../wake.js';
 
 const CELL = 48;
+const HURT_FACE = 0.2;   // 슬라임이 맞은 얼굴을 하고 있는 시간(초)
 const key = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -29,7 +30,7 @@ export class Game extends Phaser.Scene {
     this.t = this.dbg.t;
     this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
     this.over = false; this.won = false; this.inLevelUp = false;
-    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, blink: 2, moving: false };
+    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, blink: 2, moving: false, hurtT: 0, frame: '' };
     // 영구 강화·캐릭터·모드는 판을 시작할 때 고정한다
     const pd = Prog.d;
     this.U = { ...pd.upg };
@@ -212,11 +213,16 @@ export class Game extends Phaser.Scene {
     p.hurtCd = Math.max(0, p.hurtCd - dt);
     if (this.regen) p.hp = Math.min(p.maxHp, p.hp + this.regen * dt);
 
-    // 깜빡임, 통통 걷기
+    // 모습: 맞은 얼굴 > 걷기(한 번 뛸 때마다 왼발·오른발) > 서서 눈 깜빡
     p.blink -= dt;
-    if (p.blink <= 0) { this.pImg.setTexture(this.ch.tex + '_blink'); if (p.blink <= -0.12) { this.pImg.setTexture(this.ch.tex); p.blink = rand(2, 4.5); } }
+    p.hurtT = Math.max(0, p.hurtT - dt);
+    if (p.blink <= -0.12) p.blink = rand(2, 4.5);
+    const step = Math.floor(this.t * 16 / Math.PI) % 2;
+    this.setFrame(p.hurtT > 0 ? '_hurt' : p.moving ? (step ? '_walk2' : '_walk1') : p.blink <= 0 ? '_blink' : '');
+    // 통통 걷기 + 맞으면 납작하게 찌그러졌다 돌아옴
     const bob = p.moving ? Math.sin(this.t * 16) : Math.sin(this.t * 3) * 0.3;
-    this.pImg.setScale(TS * (1 - bob * 0.05), TS * (1 + bob * 0.07));
+    const sq = p.hurtT > 0 ? Math.sin((p.hurtT / 0.4) * Math.PI) * 0.22 : 0;
+    this.pImg.setScale(TS * (1 - bob * 0.05 + sq), TS * (1 + bob * 0.07 - sq));
     this.pImg.setPosition(p.x, p.y - Math.abs(bob) * (p.moving ? 3 : 0)).setDepth(p.y + 1e6); // 주인공은 늘 맨 앞
     this.pImg.setAlpha(p.hurtCd > 0 && Math.floor(this.t * 20) % 2 ? 0.45 : 1);
     this.hpBg.setPosition(p.x, p.y + 27);
@@ -256,6 +262,7 @@ export class Game extends Phaser.Scene {
     let e = this.enemyPool.pop();
     if (!e) { e = { img: this.add.image(0, 0, d.tex) }; this.actorL.add(e.img); }
     else e.img.setTexture(d.tex).setVisible(true).setAlpha(1).clearTint().setAngle(0);
+    e.tex = d.tex; e.hurtT = 0; e.hurtFace = false;
     const hp = d.hp * hpScale(this.t) * this.hard.hp * this.tune.enemy_hp_mult;
     Object.assign(e, {
       sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * this.hard.speed * rand(0.9, 1.12), dmg: d.dmg * this.hard.dmg, xp: d.xp,
@@ -269,7 +276,7 @@ export class Game extends Phaser.Scene {
   spawnBoss(def) {
     const { w, h } = this.view;
     const e = this.spawnEnemy('mint', this.p.x, this.cam.scrollY - 90);
-    e.img.setTexture(def.tex);
+    e.img.setTexture(def.tex); e.tex = def.tex;
     Object.assign(e, {
       r: def.r, hp: def.hp * this.hard.hp * this.tune.boss_hp_mult, maxHp: def.hp * this.hard.hp * this.tune.boss_hp_mult, speed: def.speed * this.hard.speed, dmg: def.dmg * this.hard.dmg, xp: 0, color: def.color, heavy: 8,
       boss: { def, state: 'chase', timer: 2.2 },
@@ -356,9 +363,11 @@ export class Game extends Phaser.Scene {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (e.flash > 0) { e.flash -= dt; if (e.flash <= 0) e.img.clearTint(); }
+      // 맞은 얼굴은 잠깐만, 그동안 납작하게 찌그러진다
+      if (e.hurtT > 0) { e.hurtT -= dt; if (e.hurtT <= 0 && e.hurtFace) { e.hurtFace = false; e.img.setTexture(e.tex); } }
       if (e.boss) continue;
-      const s = Math.sin(this.t * 9 + e.phase);
-      e.img.setPosition(e.x, e.y - Math.max(0, s) * 2).setDepth(e.y).setScale(TS * (1 + 0.06 * s), TS * (1 - 0.07 * s));
+      const s = Math.sin(this.t * 9 + e.phase), q = e.hurtT > 0 ? e.hurtT / HURT_FACE * 0.2 : 0;
+      e.img.setPosition(e.x, e.y - Math.max(0, s) * 2).setDepth(e.y).setScale(TS * (1 + 0.06 * s + q), TS * (1 - 0.07 * s - q));
     }
   }
 
@@ -410,11 +419,18 @@ export class Game extends Phaser.Scene {
     }
   }
 
+  // 주인공 그림 바꾸기 (같은 그림이면 건너뜀)
+  setFrame(suffix) {
+    if (this.p.frame === suffix) return;
+    this.p.frame = suffix;
+    this.pImg.setTexture(this.ch.tex + suffix);
+  }
+
   hurtPlayer(dmg, from = '') {
     const p = this.p;
     if (this.dbg.god || p.hurtCd > 0 || this.over) return;
     this.cause = from;
-    p.hp -= dmg; p.hurtCd = 0.6;
+    p.hp -= dmg; p.hurtCd = 0.6; p.hurtT = 0.4;
     this.pImg.setTintFill(0xff6b6b);
     this.time.delayedCall(90, () => this.pImg.clearTint());
     this.cam.shake(140, 0.007);
@@ -429,6 +445,8 @@ export class Game extends Phaser.Scene {
     const d = Math.max(1, Math.round(dmg * this.dmgMul * (crit ? 2 : 1)));
     e.hp -= d;
     e.flash = 0.07; e.img.setTintFill(0xffffff);
+    e.hurtT = HURT_FACE;
+    if (!e.hurtFace) { e.hurtFace = true; e.img.setTexture(e.tex + '_hurt'); }
     if (kb) { const l = Math.hypot(kx, ky) || 1; e.kbx += kx / l * kb; e.kby += ky / l * kb; }
     this.dmgText(e.x, e.y - e.r - (e.h || 0), d, crit);
     if (!quiet) Sound.play('hit');

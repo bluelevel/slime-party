@@ -4,7 +4,7 @@
 - 안드로이드 크롬과 iOS 사파리 모두에서 동작해야 한다 (iOS는 진동이 없으므로 진동에 기대는 연출은 만들지 않는다)
 - 저장소: GitHub bluelevel/slime-party (main 브랜치)
 - 엔진: Phaser 3.90 (vendor/phaser.min.js 로 같이 배포). 빌드 없는 순수 JS 모듈
-- 그림과 소리는 전부 코드로 만든다: 그림 src/art.js (캔버스로 2배 크기 텍스처), 소리 src/audio.js (Web Audio 합성)
+- 그림과 소리는 전부 코드로 만든다: 그림 src/art.js (캔버스로 2배 크기 텍스처, 새는 서기·깜빡·걷기 2장·맞음, 슬라임은 평소·맞음), 소리 src/audio.js (Web Audio 합성). `node tools/export-art.js <폴더>`로 PNG로 꺼내 볼 수 있다
 - 글꼴: 주아체(Jua, OFL)를 KS X 1001 한글 2350자로 줄여 fonts/jua.woff2 로 넣었다. 이 범위 밖 글자는 쓰지 않는다
 
 ## 구조
@@ -25,7 +25,7 @@
 - 작업을 시작하면 저장소를 이 세션에 붙이고 클론해서 작업한다
 - 수정한 뒤에는 폰 크기(폭 412px) 브라우저에서 끝까지 실행해 보고, 확인되면 커밋·푸시까지 알아서 한다
   - `node tools/playtest.js <출력폴더> full|boss|late` 로 실제 조작하며 스크린샷을 남긴다 (서버 없이 Playwright가 파일을 직접 보여줌)
-  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드·강화 설명과 실제 수치, 일시정지 버튼, 순위표, 모이·해금, 어려움, 부활, 진행 저장, 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림). 커밋 전에 `node tools/lint.js`와 같이 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
+  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드·강화 설명과 실제 수치, 일시정지 버튼, 순위표, 모이·해금, 어려움, 부활, 진행 저장, 화면 꺼짐 막기, 오류 보고, 판 기록, 새 버전 알림, 모션 그림). 커밋 전에 `node tools/lint.js`와 같이 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
   - main에 푸시하면 GitHub Actions '게임 검사'(.github/workflows/check.yml)가 lint·check·late를 다시 돌린다. 푸시 뒤 결과를 확인한다
   - 시험용 주소 옵션: `?debug&play` 바로 시작, `t=초` 시작 시각, `lv=n` 무기 전부 n레벨, `god` 무적, `speed=n` 배속, `fakenet` 가짜 서버, `update` 새 버전 버튼
 - 바뀐 화면은 스크린샷이나 미리보기로 보여준다
