@@ -1,6 +1,7 @@
 // 폰 크기(412x915) 브라우저에서 실제로 플레이해 보며 스크린샷을 남긴다
 // 사용법: node tools/playtest.js <출력폴더> [시나리오]
 //   시나리오: full(기본) | boss | late | check(값 검사, 틀리면 종료 코드 1)
+//   순위표는 실제 Firebase 대신 가짜 서버(?fakenet)로 시험한다
 const { chromium } = require('playwright');
 const { serve, BASE } = require('./serve.js');
 const fs = require('fs');
@@ -121,7 +122,7 @@ fs.mkdirSync(out, { recursive: true });
 
   if (mode === 'check') {
     // 값 검사: 오류 없이 돌아가도 결과가 틀린 버그를 잡는다. 하나라도 틀리면 종료 코드 1
-    await p.goto(BASE + '/?debug&play&god');
+    await p.goto(BASE + '/?debug&play&god&fakenet');
     await wait(1500);
 
     // 1) 조이스틱을 끌다가 일시정지 버튼 위에서 떼면 멈추지 않아야 하고, 버튼을 누르면 멈춰야 한다
@@ -234,6 +235,22 @@ fs.mkdirSync(out, { recursive: true });
           out.push([!bad.length, `${W.name} Lv${lv}: ${d}${bad.length ? ' → ' + bad.join(', ') : ''}`]);
         }
       }
+      // 6) 순위표 (가짜 서버): 점수 계산, 올리기, 순위, 더 나쁜 기록으로 덮어쓰지 않기
+      const { Net, scoreOf } = await import('/src/net.js');
+      const { save } = await import('/src/ui.js');
+      await Net.signIn();
+      save.data.bestRun = { time: 300.7, kills: 10, level: 9, won: false }; save.data.sent = {};
+      const rank = await Net.upload();
+      const mine = await Net.getDoc(Net.user.uid);
+      out.push([mine && mine.score === 300 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
+      const above = (await Net.top(50)).filter((d) => d.score > mine.score).length;
+      out.push([rank === above + 1, `순위표: 내 순위 ${rank}위 (내 위에 ${above}명)`]);
+      save.data.bestRun = { time: 120, kills: 999, level: 5, won: false };
+      await Net.upload();
+      out.push([(await Net.getDoc(Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
+      out.push([mine.name.length <= 10 && mine.time <= 600 && Number.isInteger(mine.kills) && Number.isInteger(mine.level), '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 10분 이하, 정수)']);
+      await Net.signOut();
+      save.data.bestRun = null; save.data.sent = {};
       return out;
     }));
 

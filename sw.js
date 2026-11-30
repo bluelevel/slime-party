@@ -1,10 +1,11 @@
 // 온라인이면 서버의 최신 파일을 쓰고(받은 것은 캐시에 저장), 오프라인이거나 서버가 2초 안에
 // 답하지 않으면 캐시로 연다. 늦게 온 서버 응답도 캐시에 저장되어 다음에 열 때 반영된다.
-const CACHE = 'slimeparty-v2';
+const CACHE = 'slimeparty-v3';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'vendor/phaser.min.js', 'fonts/jua.woff2',
-  'src/main.js', 'src/ui.js', 'src/data.js', 'src/art.js', 'src/audio.js',
-  'src/scenes/boot.js', 'src/scenes/title.js', 'src/scenes/game.js', 'src/scenes/hud.js', 'src/scenes/levelup.js', 'src/scenes/result.js',
+  'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore-lite.js',
+  'src/main.js', 'src/ui.js', 'src/net.js', 'src/data.js', 'src/art.js', 'src/audio.js',
+  'src/scenes/boot.js', 'src/scenes/title.js', 'src/scenes/game.js', 'src/scenes/hud.js', 'src/scenes/levelup.js', 'src/scenes/result.js', 'src/scenes/rank.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 const WAIT = 2000;

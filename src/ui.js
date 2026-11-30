@@ -82,6 +82,8 @@ export const save = {
   data: { bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, sound: true },
   load() {
     try { Object.assign(this.data, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 무시 */ }
+    // 예전 저장에는 최고 판이 따로 없다: 최고 시간과 그때까지의 최다 처치로 대신한다
+    if (!this.data.bestRun && this.data.bestTime > 0) this.data.bestRun = { time: this.data.bestTime, kills: this.data.bestKills, level: this.data.bestLevel || 1, won: this.data.bestTime >= 600 };
     return this.data;
   },
   write() {

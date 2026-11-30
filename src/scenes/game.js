@@ -5,6 +5,7 @@ import {
 } from '../data.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
 import { Sound } from '../audio.js';
+import { Net, scoreOf } from '../net.js';
 
 const CELL = 48;
 const key = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
@@ -769,7 +770,10 @@ export class Game extends Phaser.Scene {
     d.bestKills = Math.max(d.bestKills, rec.kills);
     d.bestLevel = Math.max(d.bestLevel, rec.level);
     d.plays++; if (won) d.clears++;
+    const run = { time: rec.time, kills: rec.kills, level: rec.level, won };
+    if (!d.bestRun || scoreOf(run) > scoreOf(d.bestRun)) { d.bestRun = run; rec.newBest = true; }
     save.write();
+    rec.upload = Net.user ? Net.upload() : null;   // 순위표에 올리기 (결과 화면이 기다렸다가 순위를 보여줌)
     this.scene.sleep('Hud');
     this.scene.pause();
     this.scene.launch('Result', rec);

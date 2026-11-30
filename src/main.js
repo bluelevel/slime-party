@@ -1,11 +1,13 @@
 import { DPR, measureSafe, save } from './ui.js';
 import { Sound } from './audio.js';
+import { Net } from './net.js';
 import { Boot } from './scenes/boot.js';
 import { Title } from './scenes/title.js';
 import { Game } from './scenes/game.js';
 import { Hud } from './scenes/hud.js';
 import { LevelUp } from './scenes/levelup.js';
 import { Result } from './scenes/result.js';
+import { Rank } from './scenes/rank.js';
 
 save.load();
 Sound.setEnabled(save.data.sound);
@@ -29,9 +31,12 @@ const game = new Phaser.Game({
   input: { activePointers: 3 },
   audio: { noAudio: true },
   banner: false,
-  scene: [Boot, Title, Game, Hud, LevelUp, Result],
+  scene: [Boot, Title, Game, Hud, LevelUp, Result, Rank],   // 순위표는 어느 화면 위에도 뜨도록 맨 뒤
 });
 window.__game = game;
+
+// 순위표는 게임이 뜬 뒤에 천천히 준비한다 (로그인 버튼을 누를 때 바로 팝업을 열 수 있게)
+setTimeout(() => Net.init(), 300);
 
 let rt = 0;
 window.addEventListener('resize', () => {

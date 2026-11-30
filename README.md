@@ -6,10 +6,12 @@
 - 사탕을 모아 레벨 업 → 카드 3장 중 하나를 골라 강해지기
 - 무기 4종(별 던지기, 하트 빙글빙글, 비눗방울 방패, 팡팡 폭죽) + 능력 7종, 각각 5레벨까지
 - 3분·6분·9분에 보스 등장, 10분 버티면 클리어
+- 구글 로그인하면 친구들과 순위표 (Firebase)
 
 ## 실행
 빌드 없이 정적 파일 그대로 올리면 된다 (GitHub Pages 등). `index.html`을 웹 서버로 열기.
 
 ## 사용한 것
 - [Phaser 3.90](https://phaser.io) (MIT) — `vendor/`
+- [Firebase JS SDK 12.19](https://github.com/firebase/firebase-js-sdk) (Apache-2.0) — `vendor/firebase/`
 - 주아체 Jua (SIL Open Font License 1.1) — `fonts/`, 한글 2350자로 줄여서 사용

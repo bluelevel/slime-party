@@ -41,13 +41,15 @@ export class Title extends Phaser.Scene {
     txt(this, w / 2, by + 66, rec, 18, '#7a625c').setDepth(h + 10);
 
     const sLabel = () => (save.data.sound ? '♪ 소리 켜짐' : '♪ 소리 꺼짐');
-    const sb = button(this, w / 2, by + 118, 150, 42, sLabel(), 0x8ecbff, () => {
+    const sb = button(this, w / 2 - 80, by + 118, 148, 44, sLabel(), 0x8ecbff, () => {
       save.data.sound = !save.data.sound; save.write(); Sound.setEnabled(save.data.sound); sb.label.setText(sLabel());
       Sound.play('click');
     }, 18);
     sb.setDepth(h + 10);
+    const rb = button(this, w / 2 + 80, by + 118, 148, 44, '순위표', 0xffc94d, () => this.scene.launch('Rank'), 20, () => Sound.play('click'));
+    rb.setDepth(h + 10);
 
-    this.onResize = () => this.scene.restart();
+    this.onResize = () => { this.scene.stop('Rank'); this.scene.restart(); };
     this.scale.on('resize', this.onResize);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize));
     Sound.music(false);
