@@ -17,3 +17,6 @@
 - [Phaser 3.90](https://phaser.io) (MIT) — `vendor/`
 - [Firebase JS SDK 12.19](https://github.com/firebase/firebase-js-sdk) (Apache-2.0) — `vendor/firebase/`
 - 주아체 Jua (SIL Open Font License 1.1) — `fonts/`, 한글 2350자로 줄여서 사용
+
+## 설정
+Firebase·Google Cloud·GitHub 설정은 [docs/설정.md](docs/설정.md) 참고.
