@@ -19,7 +19,7 @@
 - sw.js의 FILES 목록에 파일을 빠짐없이 넣고, 게임 파일을 바꾸면 src/version.js의 VERSION과 sw.js의 CACHE 숫자를 같이 올린다 (`node tools/lint.js`가 검사)
 - src/report.js 오류 보고(errors)·판 기록(runs)을 Firestore에 보낸다(오프라인이면 모아 뒀다가). 모양을 바꾸면 firestore.rules의 validRun·validError도 같이
 - src/update.js 새 버전 알림(첫 화면 아래 버튼), src/wake.js 판 도중 화면 꺼짐 막기
-- 기술 구조는 docs/기술.md, 콘솔·계정 설정은 docs/설정.md
+- 게임 기획(방향·흐름·성장·후보)은 docs/기획.md, 기술 구조는 docs/기술.md, 콘솔·계정 설정은 docs/설정.md
 
 ## 작업 방식
 - 작업을 시작하면 저장소를 이 세션에 붙이고 클론해서 작업한다
@@ -30,6 +30,7 @@
   - 시험용 주소 옵션: `?debug&play` 바로 시작, `t=초` 시작 시각, `lv=n` 무기 전부 n레벨, `god` 무적, `speed=n` 배속, `fakenet` 가짜 서버, `update` 새 버전 버튼
 - 바뀐 화면은 스크린샷이나 미리보기로 보여준다
 - 기술적인 부분(구조, 저장, 서버, 규칙, 시험, 배포)을 바꾸면 docs/기술.md도 같이 고친다
+- 게임 내용(무기·능력·적·보스·강화·해금·밸런스 숫자·흐름)을 바꾸면 docs/기획.md도 같이 고친다
 - PR은 만들지 않는다. 커밋은 main에 바로 푸시한다
 - 커밋할 때마다 세션 이름 끝의 날짜를 마지막 커밋 날짜로 바꾼다 (예: `슬라임파티 (2026-11-30)`)
 - 답변은 한국어로, 짧고 핵심만
