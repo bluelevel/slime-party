@@ -1,7 +1,7 @@
 // 폰 크기(412x915) 브라우저에서 실제로 플레이해 보며 스크린샷을 남긴다
 // 사용법: node tools/playtest.js <출력폴더> [시나리오]
 //   시나리오: full(기본) | boss | late | check(값 검사, 틀리면 종료 코드 1)
-//   순위표는 실제 Firebase 대신 가짜 서버(?fakenet)로 시험한다
+//   순위표·진행 저장은 실제 Firebase 대신 가짜 서버(?fakenet)로 시험한다
 const { chromium } = require('playwright');
 const { serve, BASE } = require('./serve.js');
 const fs = require('fs');
@@ -235,22 +235,79 @@ fs.mkdirSync(out, { recursive: true });
           out.push([!bad.length, `${W.name} Lv${lv}: ${d}${bad.length ? ' → ' + bad.join(', ') : ''}`]);
         }
       }
-      // 6) 순위표 (가짜 서버): 점수 계산, 올리기, 순위, 더 나쁜 기록으로 덮어쓰지 않기
-      const { Net, scoreOf } = await import('/src/net.js');
+      // 6) 순위표 (가짜 서버): 점수 계산, 올리기, 순위, 더 나쁜 기록으로 덮어쓰지 않기, 모드별로 따로
+      const { Net, scoreOf, COL } = await import('/src/net.js');
       const { save } = await import('/src/ui.js');
+      const { Prog } = await import('/src/prog.js');
+      const D = await import('/src/data.js');
       await Net.signIn();
-      save.data.bestRun = { time: 300.7, kills: 10, level: 9, won: false }; save.data.sent = {};
-      const rank = await Net.upload();
-      const mine = await Net.getDoc(Net.user.uid);
+      save.data.bestRun = { time: 300.7, kills: 10, level: 9, won: false, power: 3 }; save.data.sent = {};
+      const rank = await Net.upload('normal');
+      const mine = await Net.getDoc(COL.normal, Net.user.uid);
       out.push([mine && mine.score === 300 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
-      const above = (await Net.top(50)).filter((d) => d.score > mine.score).length;
+      const above = (await Net.top(50, 'normal')).filter((d) => d.score > mine.score).length;
       out.push([rank === above + 1, `순위표: 내 순위 ${rank}위 (내 위에 ${above}명)`]);
-      save.data.bestRun = { time: 120, kills: 999, level: 5, won: false };
-      await Net.upload();
-      out.push([(await Net.getDoc(Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
-      out.push([mine.name.length <= 10 && mine.time <= 300 && Number.isInteger(mine.kills) && Number.isInteger(mine.level), '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 5분 이하, 정수)']);
+      save.data.bestRun = { time: 120, kills: 999, level: 5, won: false, power: 9 };
+      await Net.upload('normal');
+      out.push([(await Net.getDoc(COL.normal, Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
+      out.push([mine.name.length <= 10 && mine.time <= 300 && Number.isInteger(mine.kills) && Number.isInteger(mine.level) && mine.power === 3, '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 5분 이하, 정수, 강화 단계)']);
+      save.data.bestRunHard = { time: 50, kills: 70, level: 4, won: false, power: 3 };
+      await Net.upload('hard');
+      const hardMine = await Net.getDoc(COL.hard, Net.user.uid);
+      out.push([hardMine && hardMine.score === 50 * 100000 + 70 && (await Net.getDoc(COL.normal, Net.user.uid)).score === mine.score, '순위표: 어려움 기록은 어려움 순위표에만']);
+
+      // 7) 영구 강화: 설명 숫자와 실제 효과, 가격, 사기
+      const base = () => ({ hp: g.p.maxHp, power: g.dmgMul, speed: g.p.speed, magnet: g.magnet, xp: g.xpMul });
+      g.passives = {}; g.U = {}; g.recalc(); const u0 = base();
+      for (const id of ['hp', 'power', 'speed', 'magnet', 'xp']) {
+        g.U = { [id]: 1 }; g.recalc(); const b1 = base();
+        const num = +(D.upgradeText(id).match(/\+(\d+)/) || [])[1];
+        const got = id === 'hp' ? b1.hp - u0.hp : Math.round((b1[id] / u0[id] - 1) * 1000) / 10;
+        out.push([got === num, `강화 ${D.UPGRADES[id].name}: 설명 ${D.upgradeText(id)} / 실제 +${got}${id === 'hp' ? '' : '%'}`]);
+      }
+      g.U = {}; g.recalc();
+      const saved = JSON.parse(JSON.stringify(Prog.d));
+      Prog.replace({}); const c0 = Prog.cost('hp');
+      Prog.d.coins = c0 - 1;
+      const no = Prog.buy('hp');
+      Prog.d.coins = c0;
+      const yes = Prog.buy('hp');
+      out.push([!no && yes && Prog.d.coins === 0 && Prog.lv('hp') === 1, `강화 사기: 모이가 모자라면 못 사고, 있으면 ${c0}개 내고 1단계`]);
+      Prog.d.upg.revive = 1; Prog.d.coins = 9999;
+      out.push([Prog.cost('revive') === null && !Prog.buy('revive') && Prog.d.coins === 9999, '강화 사기: 최대 단계면 더 못 삼']);
+
+      // 8) 황금 모이와 해금
+      const r1 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'normal' });
+      const r2 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'hard' });
+      out.push([r1 === 30 + 20 + 60 + 50 && r2 === Math.round(r1 * 1.5), `황금 모이: 5분 클리어·400마리·보스 3 = ${r1}개, 어려움 ${r2}개`]);
+      Prog.replace({ stats: { kills: 990 } });
+      const f1 = Prog.finishRun({ time: 100, kills: 5, bosses: 0, won: false, mode: 'normal' });
+      const f2 = Prog.finishRun({ time: 100, kills: 5, bosses: 1, won: true, mode: 'normal' });
+      out.push([f1.unlocked.length === 0 && Prog.d.chars.includes('duck') && Prog.d.chars.includes('penguin') && Prog.d.hard && f2.unlocked.length === 3,
+        `해금: 보스 처치→꽥꽥이, 누적 1000마리→펭펭이, 클리어→어려움 (${f2.unlocked.join(' / ')})`]);
+
+      // 9) 어려움 모드 세기, 부활
+      const hpN = g.spawnEnemy('mint', home.x + 400, home.y).maxHp;
+      g.hard = D.HARD; const hpH = g.spawnEnemy('mint', home.x + 400, home.y).maxHp;
+      g.hard = { hp: 1, dmg: 1, speed: 1, spawn: 1 }; clear();
+      out.push([Math.abs(hpH / hpN - D.HARD.hp) < 1e-9, `어려움: 슬라임 체력 ${D.HARD.hp}배`]);
+      g.dbg.god = false; g.revives = 1; g.p.hp = 1; g.p.hurtCd = 0;
+      g.hurtPlayer(999);
+      out.push([!g.over && g.p.hp === Math.round(g.p.maxHp * 0.5) && g.revives === 0, `한 번 더!: 쓰러져도 체력 절반으로 일어남 (${g.p.hp}/${g.p.maxHp})`]);
+      g.dbg.god = true; g.p.hp = g.p.maxHp;
+
+      // 10) 진행 저장: 서버가 더 진행됐으면 받아오고, 기기가 더 진행됐으면 올린다
       await Net.signOut();
-      save.data.bestRun = null; save.data.sent = {};
+      Net.fake.store.users.set('me', { coins: 777, earned: 5000, upg: { power: 4 }, chars: ['chick', 'duck'], char: 'duck', hard: true, mode: 'hard', stats: { plays: 50, kills: 3000, bosses: 9, clears: 3 } });
+      Prog.replace({ coins: 10, earned: 100 });
+      await Net.signIn();
+      out.push([Prog.d.coins === 777 && Prog.lv('power') === 4 && Prog.d.char === 'duck', '진행 저장: 서버가 더 진행됐으면 기기로 받아옴']);
+      Prog.d.coins += 1000; Prog.d.earned += 1000;
+      await Net.saveProgress();
+      out.push([Net.fake.store.users.get('me').coins === 1777, '진행 저장: 기기에서 바뀐 것을 서버에 올림']);
+      await Net.signOut();
+      Prog.replace(saved);
+      save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {};
       return out;
     }));
 

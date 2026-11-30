@@ -1,8 +1,9 @@
 // 실제 플레이 장면. 물리 엔진 대신 직접 만든 격자(공간 해시)로 충돌을 계산해 수백 마리도 가볍게 돌린다.
 import {
   ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
-  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats,
+  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD,
 } from '../data.js';
+import { Prog } from '../prog.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net, scoreOf } from '../net.js';
@@ -27,7 +28,17 @@ export class Game extends Phaser.Scene {
     this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
     this.over = false; this.won = false; this.inLevelUp = false;
     this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, blink: 2, moving: false };
-    this.weapons = { star: 1 };
+    // 영구 강화·캐릭터·모드는 판을 시작할 때 고정한다
+    const pd = Prog.d;
+    this.U = { ...pd.upg };
+    this.ch = CHARS[pd.char] || CHARS.chick;
+    this.chId = CHARS[pd.char] ? pd.char : 'chick';
+    this.mode = pd.mode;
+    this.hard = this.mode === 'hard' ? HARD : { hp: 1, dmg: 1, speed: 1, spawn: 1 };
+    this.rerolls = this.U.reroll || 0;
+    this.revives = this.U.revive || 0;
+    this.bossKills = 0;
+    this.weapons = { [this.ch.weapon]: 1 };
     this.passives = {};
     this.ws = { star: { cd: 0.4 }, heart: { ang: 0, imgs: [] }, bubble: { cd: 0, img: null }, rocket: { cd: 1.2 } };
     if (this.dbg.lv) for (const id in WEAPONS) this.weapons[id] = Math.min(MAX_LV, this.dbg.lv);
@@ -58,7 +69,7 @@ export class Game extends Phaser.Scene {
     this.banner = null;
 
     // 주인공
-    this.pImg = this.add.image(0, 0, 'chick').setScale(TS);
+    this.pImg = this.add.image(0, 0, this.ch.tex).setScale(TS);
     this.actorL.add(this.pImg);
     this.hpBg = this.add.rectangle(0, 0, 40, 7, 0x4a3530).setOrigin(0.5);
     this.hpFill = this.add.rectangle(0, 0, 36, 3.5, 0x7bd88f).setOrigin(0, 0.5);
@@ -82,6 +93,7 @@ export class Game extends Phaser.Scene {
     this.keys = this.input.keyboard ? this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') : null;
 
     this.recalc();
+    this.p.hp = this.p.maxHp;
     this.scene.launch('Hud');
     this.hud = this.scene.get('Hud');
     this.updateCamera();
@@ -90,17 +102,17 @@ export class Game extends Phaser.Scene {
 
   // ---------- 능력치 ----------
   recalc() {
-    const P = this.passives, p = this.p;
+    const P = this.passives, p = this.p, U = this.U, up = (id) => UPGRADES[id].per * (U[id] || 0);
     this.st = {};
     for (const id in this.weapons) this.st[id] = weaponStats(id, this.weapons[id]);
-    p.speed = 150 * (1 + 0.1 * (P.boots || 0));
+    p.speed = 150 * this.ch.speed * (1 + up('speed')) * (1 + 0.1 * (P.boots || 0));
     const oldMax = p.maxHp;
-    p.maxHp = 100 + 20 * (P.feather || 0);
+    p.maxHp = 100 + this.ch.hp + up('hp') + 20 * (P.feather || 0);
     if (p.maxHp > oldMax) p.hp += p.maxHp - oldMax;
-    this.magnet = 70 * (1 + 0.35 * (P.magnet || 0));
-    this.dmgMul = 1 + 0.1 * (P.power || 0);
+    this.magnet = 70 * (1 + up('magnet')) * (1 + 0.35 * (P.magnet || 0));
+    this.dmgMul = (1 + up('power')) * (1 + 0.1 * (P.power || 0));
     this.cdMul = 1 - 0.08 * (P.clock || 0);
-    this.xpMul = 1 + 0.12 * (P.clover || 0);
+    this.xpMul = (1 + up('xp')) * (1 + 0.12 * (P.clover || 0));
     this.regen = 0.5 * (P.honey || 0);
   }
 
@@ -194,7 +206,7 @@ export class Game extends Phaser.Scene {
 
     // 깜빡임, 통통 걷기
     p.blink -= dt;
-    if (p.blink <= 0) { this.pImg.setTexture('chick_blink'); if (p.blink <= -0.12) { this.pImg.setTexture('chick'); p.blink = rand(2, 4.5); } }
+    if (p.blink <= 0) { this.pImg.setTexture(this.ch.tex + '_blink'); if (p.blink <= -0.12) { this.pImg.setTexture(this.ch.tex); p.blink = rand(2, 4.5); } }
     const bob = p.moving ? Math.sin(this.t * 16) : Math.sin(this.t * 3) * 0.3;
     this.pImg.setScale(TS * (1 - bob * 0.05), TS * (1 + bob * 0.07));
     this.pImg.setPosition(p.x, p.y - Math.abs(bob) * (p.moving ? 3 : 0)).setDepth(p.y + 1e6); // 주인공은 늘 맨 앞
@@ -217,7 +229,7 @@ export class Game extends Phaser.Scene {
   }
 
   updateSpawn(dt) {
-    this.spawnAcc += spawnRate(this.t) * dt;
+    this.spawnAcc += spawnRate(this.t) * this.hard.spawn * dt;
     const cap = maxEnemies(this.t);
     while (this.spawnAcc >= 1) {
       this.spawnAcc -= 1;
@@ -236,9 +248,9 @@ export class Game extends Phaser.Scene {
     let e = this.enemyPool.pop();
     if (!e) { e = { img: this.add.image(0, 0, d.tex) }; this.actorL.add(e.img); }
     else e.img.setTexture(d.tex).setVisible(true).setAlpha(1).clearTint().setAngle(0);
-    const hp = d.hp * hpScale(this.t);
+    const hp = d.hp * hpScale(this.t) * this.hard.hp;
     Object.assign(e, {
-      sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * rand(0.9, 1.12), dmg: d.dmg, xp: d.xp,
+      sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * this.hard.speed * rand(0.9, 1.12), dmg: d.dmg * this.hard.dmg, xp: d.xp,
       kbx: 0, kby: 0, flash: 0, alive: true, phase: rand(0, 6.28), hitHeart: -9, slowT: 0, slow: 0, boss: null, air: false, h: 0, heavy: 1,
     });
     e.img.setScale(TS).setPosition(x, y).setDepth(y);
@@ -251,7 +263,7 @@ export class Game extends Phaser.Scene {
     const e = this.spawnEnemy('mint', this.p.x, this.cam.scrollY - 90);
     e.img.setTexture(def.tex);
     Object.assign(e, {
-      r: def.r, hp: def.hp, maxHp: def.hp, speed: def.speed, dmg: def.dmg, xp: 0, color: def.color, heavy: 8,
+      r: def.r, hp: def.hp * this.hard.hp, maxHp: def.hp * this.hard.hp, speed: def.speed * this.hard.speed, dmg: def.dmg * this.hard.dmg, xp: 0, color: def.color, heavy: 8,
       boss: { def, state: 'chase', timer: 2.2 },
     });
     // 그림자와 착지 표시는 보스마다 따로 (앞 보스가 살아 있을 때 다음 보스가 나와도 섞이지 않게)
@@ -399,7 +411,7 @@ export class Game extends Phaser.Scene {
     this.cam.shake(140, 0.007);
     Sound.play('hurt');
     this.hud.flashHurt && this.hud.flashHurt();
-    if (p.hp <= 0) { p.hp = 0; this.die(); }
+    if (p.hp <= 0) { p.hp = 0; if (this.revives > 0) this.revive(); else this.die(); }
   }
 
   hitEnemy(e, dmg, kx = 0, ky = 0, kb = 0, quiet = false) {
@@ -448,6 +460,7 @@ export class Game extends Phaser.Scene {
     this.dropItem(e.x, e.y);
     this.time.delayedCall(700, () => this.gems.forEach((g) => (g.pull = true)));
     this.pending++;
+    this.bossKills++;
     this.banner = { text: `${def.name}을(를) 물리쳤어요! 보너스 강화!`, until: this.t + 3, big: true };
   }
 
@@ -740,6 +753,25 @@ export class Game extends Phaser.Scene {
     });
   }
 
+  // 영구 강화 '한 번 더!': 체력 절반으로 일어나고 주변 슬라임을 밀어낸다
+  revive() {
+    const p = this.p;
+    this.revives--;
+    p.hp = Math.round(p.maxHp * 0.5); p.hurtCd = 2.5;
+    this.pImg.clearTint();
+    this.cam.shake(260, 0.01); this.cam.flash(250, 255, 245, 200);
+    Sound.play('levelup');
+    this.ring(p.x, p.y, 180, 0xffd84a, 0.6);
+    this.fxSpark.explode(30, p.x, p.y);
+    this.buildGrid();
+    this.query(p.x, p.y, 180 + this.maxR, (e) => {
+      const dx = e.x - p.x, dy = e.y - p.y;
+      if (dx * dx + dy * dy < 180 * 180 && !e.boss) { const l = Math.hypot(dx, dy) || 1; e.kbx += dx / l * 600; e.kby += dy / l * 600; }
+    });
+    this.dmgText(p.x, p.y - 34, '한 번 더!', true, '#ffd84a');
+    this.banner = { text: '삐약이가 다시 일어났어요!', until: this.t + 2 };
+  }
+
   // ---------- 끝 ----------
   die() {
     this.over = true;
@@ -763,17 +795,25 @@ export class Game extends Phaser.Scene {
 
   finish(won) {
     const d = save.data;
-    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, weapons: { ...this.weapons }, passives: { ...this.passives } };
-    rec.newTime = rec.time > d.bestTime;
-    rec.newKills = rec.kills > d.bestKills;
-    d.bestTime = Math.max(d.bestTime, rec.time);
-    d.bestKills = Math.max(d.bestKills, rec.kills);
-    d.bestLevel = Math.max(d.bestLevel, rec.level);
-    d.plays++; if (won) d.clears++;
-    const run = { time: rec.time, kills: rec.kills, level: rec.level, won };
-    if (!d.bestRun || scoreOf(run) > scoreOf(d.bestRun)) { d.bestRun = run; rec.newBest = true; }
-    save.write();
-    rec.upload = Net.user ? Net.upload() : null;   // 순위표에 올리기 (결과 화면이 기다렸다가 순위를 보여줌)
+    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
+    // 영구 진행: 모이 지급, 해금 (시험용 시작 옵션을 쓴 판은 기록·보상 없음)
+    const cheat = this.dbg.t > 0 || this.dbg.lv > 0 || this.dbg.god;
+    const reward = cheat ? { coins: 0, unlocked: [] } : Prog.finishRun({ time: rec.time, kills: rec.kills, bosses: this.bossKills, won, mode: this.mode });
+    rec.coins = reward.coins; rec.unlocked = reward.unlocked; rec.cheat = cheat;
+    if (!cheat) {
+      rec.newTime = rec.time > d.bestTime;
+      rec.newKills = rec.kills > d.bestKills;
+      d.bestTime = Math.max(d.bestTime, rec.time);
+      d.bestKills = Math.max(d.bestKills, rec.kills);
+      d.bestLevel = Math.max(d.bestLevel, rec.level);
+      d.plays++; if (won) d.clears++;
+      // 순위표용 최고 판은 모드마다 따로. 그 판을 할 때의 강화 단계도 같이 남긴다
+      const key = this.mode === 'hard' ? 'bestRunHard' : 'bestRun';
+      const run = { time: rec.time, kills: rec.kills, level: rec.level, won, power: Prog.power() };
+      if (!d[key] || scoreOf(run) > scoreOf(d[key])) { d[key] = run; rec.newBest = true; }
+      save.write();
+      rec.upload = Net.user ? Net.upload(this.mode) : null;   // 순위표에 올리기 (결과 화면이 기다렸다가 순위를 보여줌)
+    }
     this.scene.sleep('Hud');
     this.scene.pause();
     this.scene.launch('Result', rec);

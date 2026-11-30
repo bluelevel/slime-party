@@ -74,3 +74,36 @@ export function weaponStats(id, lv) {
   for (let i = 0; i < lv; i++) Object.assign(s, WEAPONS[id].stats[i]);
   return s;
 }
+
+// ---------- 영구 강화 (황금 모이로 산다) ----------
+// per: 단계당 효과, desc의 {v}에 단계당 수치가 들어간다. cost: 다음 단계 가격 = base × (지금 단계+1)^1.5 (5 단위로 반올림)
+export const UPGRADES = {
+  hp:     { name: '튼튼한 몸',   icon: 'ic_feather', max: 5, base: 30,  per: 10,   desc: '최대 체력 +{v}' },
+  power:  { name: '힘센 부리',   icon: 'ic_power',   max: 5, base: 40,  per: 0.05, desc: '모든 공격 +{v}%' },
+  speed:  { name: '날쌘 다리',   icon: 'ic_boots',   max: 5, base: 30,  per: 0.04, desc: '이동 속도 +{v}%' },
+  magnet: { name: '큰 주머니',   icon: 'ic_magnet',  max: 3, base: 25,  per: 0.1,  desc: '사탕 끌어오는 범위 +{v}%' },
+  xp:     { name: '똑똑한 머리', icon: 'ic_clover',  max: 5, base: 40,  per: 0.05, desc: '경험치 +{v}%' },
+  reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 60,  per: 1,    desc: '레벨 업 카드를 한 판에 {v}번 더 다시 뽑아요' },
+  revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 200, per: 1,    desc: '한 판에 한 번, 쓰러져도 다시 일어나요' },
+};
+export const upgradeCost = (id, lv) => Math.round(UPGRADES[id].base * Math.pow(lv + 1, 1.5) / 5) * 5;
+export const upgradeText = (id) => {
+  const u = UPGRADES[id];
+  return u.desc.replace('{v}', u.per < 1 ? Math.round(u.per * 100) : u.per);
+};
+
+// ---------- 친구들 (업적으로 해금) ----------
+export const CHARS = {
+  chick:   { name: '삐약이', tex: 'chick',   weapon: 'star',   speed: 1,    hp: 0,   desc: '별을 던지는 씩씩한 병아리', need: null },
+  duck:    { name: '꽥꽥이', tex: 'duck',    weapon: 'heart',  speed: 1.15, hp: -20, desc: '빠르지만 약해요. 하트로 시작', need: { boss: 1, text: '보스를 처음 물리치면 와요' } },
+  penguin: { name: '펭펭이', tex: 'penguin', weapon: 'bubble', speed: 0.9,  hp: 40,  desc: '느리지만 튼튼해요. 비눗방울로 시작', need: { kills: 1000, text: '슬라임을 모두 합쳐 1000마리 물리치면 와요' } },
+};
+
+// ---------- 어려움 (5분을 한 번 버티면 열림) ----------
+export const HARD = { hp: 1.7, dmg: 1.4, speed: 1.08, spawn: 1.2, coin: 1.5 };
+
+// 한 판에 받는 황금 모이: 10초마다 1, 20마리마다 1, 보스마다 20, 클리어 50 (어려움은 1.5배)
+export function coinReward(run) {
+  const base = Math.floor(run.time / 10) + Math.floor(run.kills / 20) + 20 * (run.bosses || 0) + (run.won ? 50 : 0);
+  return Math.round(base * (run.mode === 'hard' ? HARD.coin : 1));
+}

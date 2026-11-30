@@ -1,6 +1,7 @@
 import { DPR, measureSafe, save } from './ui.js';
 import { Sound } from './audio.js';
 import { Net } from './net.js';
+import { Prog } from './prog.js';
 import { Boot } from './scenes/boot.js';
 import { Title } from './scenes/title.js';
 import { Game } from './scenes/game.js';
@@ -8,8 +9,10 @@ import { Hud } from './scenes/hud.js';
 import { LevelUp } from './scenes/levelup.js';
 import { Result } from './scenes/result.js';
 import { Rank } from './scenes/rank.js';
+import { Nest } from './scenes/nest.js';
 
 save.load();
+Prog.load();
 Sound.setEnabled(save.data.sound);
 measureSafe();
 
@@ -31,7 +34,7 @@ const game = new Phaser.Game({
   input: { activePointers: 3 },
   audio: { noAudio: true },
   banner: false,
-  scene: [Boot, Title, Game, Hud, LevelUp, Result, Rank],   // 순위표는 어느 화면 위에도 뜨도록 맨 뒤
+  scene: [Boot, Title, Game, Hud, LevelUp, Result, Nest, Rank],   // 순위표는 어느 화면 위에도 뜨도록 맨 뒤
 });
 window.__game = game;
 

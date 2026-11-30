@@ -9,8 +9,9 @@
 
 ## 구조
 - src/main.js 시작, src/ui.js 화면 배율·글자·버튼·저장, src/data.js 밸런스 숫자 전부
-- src/net.js 순위표(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules — main에 푸시하면 GitHub Actions(.github/workflows/firestore-rules.yml)가 자동 배포 (비밀값 FIREBASE_SERVICE_ACCOUNT). 시험은 `?debug&fakenet` 가짜 서버로
-- src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, rank(순위표, 어느 화면 위에도 뜸)
+- src/prog.js 영구 진행(황금 모이·강화·친구들·어려움 해금). 기기 save.data.prog + Firebase users/{uid}, earned가 큰 쪽을 따른다
+- src/net.js 순위표·진행 저장(Firebase 프로젝트 ai-game-studio-5d7d6, 구글 로그인 + Firestore lite). SDK는 vendor/firebase 에 같이 배포. 규칙은 firestore.rules — main에 푸시하면 GitHub Actions(.github/workflows/firestore-rules.yml)가 자동 배포 (비밀값 FIREBASE_SERVICE_ACCOUNT). 시험은 `?debug&fakenet` 가짜 서버로
+- src/scenes/: boot(텍스처 생성) → title → game(플레이) + hud(위 정보·조이스틱·일시정지) → levelup(카드 3장) → result, nest(삐약이 둥지: 강화·친구들), rank(순위표 보통/어려움). nest·rank는 어느 화면 위에도 뜸
 - 좌표는 CSS 픽셀 단위. 캔버스는 DPR(최대 2)배로 그리고 카메라를 DPR배 확대한다. 텍스처는 2배로 그렸으니 TS(0.5)배로 붙인다
 - 충돌은 물리 엔진 없이 game.js의 격자(공간 해시)로 계산한다
 - sw.js의 FILES 목록에 파일을 빠짐없이 넣고, 파일을 바꾸면 CACHE 버전을 올린다
@@ -19,7 +20,7 @@
 - 작업을 시작하면 저장소를 이 세션에 붙이고 클론해서 작업한다
 - 수정한 뒤에는 폰 크기(폭 412px) 브라우저에서 끝까지 실행해 보고, 확인되면 커밋·푸시까지 알아서 한다
   - `node tools/playtest.js <출력폴더> full|boss|late` 로 실제 조작하며 스크린샷을 남긴다 (서버 없이 Playwright가 파일을 직접 보여줌)
-  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드 설명과 실제 수치, 일시정지 버튼). 커밋 전에 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
+  - `node tools/playtest.js <출력폴더> check` 는 값 검사(보스 판정, 보스 둘, 카드·강화 설명과 실제 수치, 일시정지 버튼, 순위표, 모이·해금, 어려움, 부활, 진행 저장). 커밋 전에 항상 돌리고, 새 무기·능력·규칙을 넣으면 검사도 같이 추가한다
   - 시험용 주소 옵션: `?debug&play` 바로 시작, `t=초` 시작 시각, `lv=n` 무기 전부 n레벨, `god` 무적, `speed=n` 배속
 - 바뀐 화면은 스크린샷이나 미리보기로 보여준다
 - PR은 만들지 않는다. 커밋은 main에 바로 푸시한다

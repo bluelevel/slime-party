@@ -1,33 +1,49 @@
 rules_version = '2';
-// 슬라임 파티 순위표 규칙. Firebase 콘솔 → Firestore Database → 규칙 에 그대로 붙여 넣고 '게시'
-// - 누구나 순위표를 볼 수 있다
-// - 로그인한 사람은 자기 문서(scores/내 uid)에만 쓸 수 있고, 기록은 나빠지는 쪽으로 바꿀 수 없다
-// - 말이 안 되는 값(5분 초과, 점수 계산 불일치 등)은 받지 않는다
+// 슬라임 파티 규칙. main에 푸시하면 GitHub Actions가 Firebase에 자동으로 올린다.
+// - 순위표(scores: 보통, scores_hard: 어려움): 누구나 볼 수 있고, 로그인한 사람은 자기 문서에만,
+//   기록은 좋아지는 쪽으로만 쓸 수 있다. 말이 안 되는 값(5분 초과, 점수 계산 불일치 등)은 받지 않는다
+// - 진행(users): 황금 모이·강화·친구들. 자기 것만 읽고 쓴다
 service cloud.firestore {
   match /databases/{database}/documents {
-    function valid(d) {
-      return d.keys().hasOnly(['name', 'time', 'kills', 'level', 'won', 'score', 'updated'])
-        && d.keys().hasAll(['name', 'time', 'kills', 'level', 'won', 'score', 'updated'])
+    function validScore(d) {
+      return d.keys().hasOnly(['name', 'time', 'kills', 'level', 'won', 'power', 'score', 'updated'])
+        && d.keys().hasAll(['name', 'time', 'kills', 'level', 'won', 'power', 'score', 'updated'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 10
         && d.time is number && d.time > 0 && d.time <= 300
         && d.kills is int && d.kills >= 0 && d.kills <= 99999
         && d.level is int && d.level >= 1 && d.level <= 999
         && d.won is bool
+        && d.power is int && d.power >= 0 && d.power <= 50
         && d.score is int && d.score == math.floor(d.time) * 100000 + d.kills
         && d.updated == request.time;
     }
 
-    match /scores/{uid} {
-      allow read: if true;
-      allow create, update: if request.auth != null
-        && request.auth.uid == uid
-        && valid(request.resource.data)
-        && (resource == null || request.resource.data.score >= resource.data.score);
-      allow delete: if false;
+    function validProgress(d) {
+      return d.keys().hasOnly(['coins', 'earned', 'upg', 'chars', 'char', 'hard', 'mode', 'stats', 'updated'])
+        && d.coins is int && d.coins >= 0 && d.coins <= 10000000
+        && d.earned is int && d.earned >= d.coins && d.earned <= 100000000
+        && d.upg is map && d.upg.size() <= 20
+        && d.chars is list && d.chars.size() <= 20
+        && d.char is string && d.char.size() <= 20
+        && d.hard is bool
+        && d.mode in ['normal', 'hard']
+        && d.stats is map && d.stats.size() <= 10
+        && d.updated == request.time;
     }
-    match /{document=**} {
-      allow read, write: if false;
+
+    match /{col}/{uid} {
+      allow read: if col in ['scores', 'scores_hard'];
+      allow create, update: if col in ['scores', 'scores_hard']
+        && request.auth != null
+        && request.auth.uid == uid
+        && validScore(request.resource.data)
+        && (resource == null || request.resource.data.score >= resource.data.score);
+    }
+
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && validProgress(request.resource.data);
     }
   }
 }
-

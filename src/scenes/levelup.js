@@ -1,6 +1,6 @@
 // 레벨 업: 카드 3장 중 하나 고르기
 import { WEAPONS, PASSIVES, MAX_LV } from '../data.js';
-import { TS, INK, INKX, SAFE, setupCam, viewSize, txt } from '../ui.js';
+import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button } from '../ui.js';
 import { Sound } from '../audio.js';
 
 export class LevelUp extends Phaser.Scene {
@@ -78,5 +78,20 @@ export class LevelUp extends Phaser.Scene {
       card.setAlpha(0); card.y += 40;
       this.tweens.add({ targets: card, alpha: 1, y, duration: 260, delay: 80 + i * 70, ease: 'Back.easeOut' });
     });
+
+    // 영구 강화 '다시 뽑기'
+    if (this.g.rerolls > 0) {
+      const ry = startY + total + 46;
+      const b = button(this, w / 2, ry, 220, 52, `다시 뽑기 (${this.g.rerolls})`, 0x8ecbff, () => {
+        if (!ready) return;
+        ready = false;
+        this.g.rerolls--;
+        Sound.play('pick');
+        this.build(this.g.makeChoices());
+      }, 21, null);
+      root.add(b);
+      b.setAlpha(0);
+      this.tweens.add({ targets: b, alpha: 1, duration: 200, delay: 320 });
+    }
   }
 }

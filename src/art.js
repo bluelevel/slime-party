@@ -98,35 +98,48 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
   }
 }
 
+// 새 친구들: 같은 몸틀에 색과 부리·머리 모양만 다르게
+const BIRDS = {
+  chick:   { body: '#fff3b0', wing: '#ffe27a', foot: '#ffa94d', beak: '#ffa94d', belly: 'rgba(255,200,80,.25)', tuft: 'tuft', bill: 'tri' },
+  duck:    { body: '#ffffff', wing: '#e6eef8', foot: '#ff9a3c', beak: '#ffb347', belly: 'rgba(150,180,220,.22)', tuft: 'curl', bill: 'flat' },
+  penguin: { body: '#6f8fc0', wing: '#5a78a8', foot: '#ffa94d', beak: '#ffb347', belly: null, tuft: null, bill: 'tri', front: '#ffffff' },
+};
+
 export function drawChick(c, cx, cy, r, o = {}) {
+  const B = BIRDS[o.kind || 'chick'];
   if (o.shadow !== false) {
     c.fillStyle = 'rgba(80,50,30,.16)';
     c.beginPath(); c.ellipse(cx, cy + r * 1.02, r * 0.95, r * 0.3, 0, 0, TAU); c.fill();
   }
   c.strokeStyle = INK; c.lineWidth = o.lw || 3;
   // 발
-  c.fillStyle = '#ffa94d';
+  c.fillStyle = B.foot;
   c.beginPath(); c.ellipse(cx - r * 0.38, cy + r * 0.98, r * 0.24, r * 0.13, 0, 0, TAU); c.fill(); c.stroke();
   c.beginPath(); c.ellipse(cx + r * 0.38, cy + r * 0.98, r * 0.24, r * 0.13, 0, 0, TAU); c.fill(); c.stroke();
   // 날개
-  c.fillStyle = '#ffe27a';
+  c.fillStyle = B.wing;
   c.beginPath(); c.ellipse(cx - r * 0.98, cy + r * 0.2, r * 0.3, r * 0.42, 0.5, 0, TAU); c.fill(); c.stroke();
   c.beginPath(); c.ellipse(cx + r * 0.98, cy + r * 0.2, r * 0.3, r * 0.42, -0.5, 0, TAU); c.fill(); c.stroke();
   // 몸
-  c.fillStyle = '#fff3b0';
+  c.fillStyle = B.body;
   circle(c, cx, cy, r); c.fill(); c.stroke();
   c.save(); circle(c, cx, cy, r); c.clip();
-  c.fillStyle = 'rgba(255,200,80,.25)'; c.beginPath(); c.ellipse(cx, cy + r * 0.9, r * 1.1, r * 0.45, 0, 0, TAU); c.fill();
+  if (B.front) { c.fillStyle = B.front; c.beginPath(); c.ellipse(cx, cy + r * 0.22, r * 0.72, r * 0.86, 0, 0, TAU); c.fill(); }
+  if (B.belly) { c.fillStyle = B.belly; c.beginPath(); c.ellipse(cx, cy + r * 0.9, r * 1.1, r * 0.45, 0, 0, TAU); c.fill(); }
   c.restore();
   c.fillStyle = 'rgba(255,255,255,.7)';
   c.beginPath(); c.ellipse(cx - r * 0.45, cy - r * 0.5, r * 0.2, r * 0.12, -0.6, 0, TAU); c.fill();
   // 머리 깃털
-  c.fillStyle = '#ffe27a';
-  c.beginPath();
-  c.moveTo(cx - r * 0.2, cy - r * 0.95);
-  c.quadraticCurveTo(cx - r * 0.25, cy - r * 1.55, cx + r * 0.05, cy - r * 1.35);
-  c.quadraticCurveTo(cx + r * 0.35, cy - r * 1.6, cx + r * 0.25, cy - r * 0.95);
-  c.fill(); c.stroke();
+  if (B.tuft === 'tuft') {
+    c.fillStyle = B.wing;
+    c.beginPath();
+    c.moveTo(cx - r * 0.2, cy - r * 0.95);
+    c.quadraticCurveTo(cx - r * 0.25, cy - r * 1.55, cx + r * 0.05, cy - r * 1.35);
+    c.quadraticCurveTo(cx + r * 0.35, cy - r * 1.6, cx + r * 0.25, cy - r * 0.95);
+    c.fill(); c.stroke();
+  } else if (B.tuft === 'curl') {
+    c.beginPath(); c.arc(cx + r * 0.1, cy - r * 1.18, r * 0.2, Math.PI * 0.9, Math.PI * 2.3); c.stroke();
+  }
   // 눈
   const ey = cy - r * 0.12;
   c.fillStyle = INK;
@@ -143,12 +156,23 @@ export function drawChick(c, cx, cy, r, o = {}) {
     circle(c, cx + r * 0.43, ey - r * 0.06, r * 0.06); c.fill();
   }
   // 부리
-  c.fillStyle = '#ffa94d'; c.lineWidth = 2;
-  c.beginPath(); c.moveTo(cx - r * 0.2, cy + r * 0.1); c.lineTo(cx + r * 0.2, cy + r * 0.1); c.lineTo(cx, cy + r * 0.38); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = B.beak; c.lineWidth = 2;
+  if (B.bill === 'flat') { c.beginPath(); c.ellipse(cx, cy + r * 0.2, r * 0.34, r * 0.15, 0, 0, TAU); c.fill(); c.stroke(); }
+  else { c.beginPath(); c.moveTo(cx - r * 0.2, cy + r * 0.1); c.lineTo(cx + r * 0.2, cy + r * 0.1); c.lineTo(cx, cy + r * 0.38); c.closePath(); c.fill(); c.stroke(); }
   // 볼
   c.fillStyle = 'rgba(255,130,150,.45)';
   c.beginPath(); c.ellipse(cx - r * 0.66, cy + r * 0.22, r * 0.17, r * 0.11, 0, 0, TAU); c.fill();
   c.beginPath(); c.ellipse(cx + r * 0.66, cy + r * 0.22, r * 0.17, r * 0.11, 0, 0, TAU); c.fill();
+}
+
+// 황금 모이 (영구 강화 재화)
+function drawSeed(c, x, y, r) {
+  c.fillStyle = '#ffd84a'; c.strokeStyle = INK; c.lineWidth = 2.2;
+  c.beginPath(); c.ellipse(x, y, r * 0.78, r, 0.35, 0, TAU); c.fill(); c.stroke();
+  c.strokeStyle = '#e8a33d'; c.lineWidth = 1.6;
+  c.beginPath(); c.moveTo(x - r * 0.15, y - r * 0.55); c.quadraticCurveTo(x + r * 0.2, y, x - r * 0.05, y + r * 0.6); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.8)';
+  c.beginPath(); c.ellipse(x - r * 0.3, y - r * 0.4, r * 0.16, r * 0.26, 0.35, 0, TAU); c.fill();
 }
 
 function iconBase(c, w, col) {
@@ -162,6 +186,10 @@ export function makeArt(scene) {
   // 주인공 삐약이
   tex(scene, 'chick', 48, 52, (c) => drawChick(c, 24, 26, 16));
   tex(scene, 'chick_blink', 48, 52, (c) => drawChick(c, 24, 26, 16, { blink: true }));
+  for (const kind of ['duck', 'penguin']) {
+    tex(scene, kind, 48, 52, (c) => drawChick(c, 24, 26, 16, { kind }));
+    tex(scene, kind + '_blink', 48, 52, (c) => drawChick(c, 24, 26, 16, { kind, blink: true }));
+  }
 
   // 슬라임들
   const sl = (key, s, col, o) => tex(scene, key, s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
@@ -322,5 +350,18 @@ export function makeArt(scene) {
     c.beginPath(); c.moveTo(22, 37); c.bezierCurveTo(7, 27, 8, 12, 22, 13); c.bezierCurveTo(36, 12, 37, 27, 22, 37); c.closePath(); c.fill(); c.stroke();
     c.fillStyle = '#7bd88f'; starPath(c, 22, 13, 7, 0.4); c.fill(); c.stroke();
   });
+  ic('ic_reroll', '#e3f2ff', (c) => {
+    c.strokeStyle = INK; c.lineWidth = 3.2;
+    c.beginPath(); c.arc(22, 23, 10, Math.PI * 0.15, Math.PI * 1.2); c.stroke();
+    c.beginPath(); c.arc(22, 23, 10, Math.PI * 1.15, Math.PI * 2.2); c.strokeStyle = '#6b8fb8'; c.stroke();
+    c.fillStyle = INK; c.beginPath(); c.moveTo(29, 14); c.lineTo(35, 22); c.lineTo(26, 22); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(15, 32); c.lineTo(9, 24); c.lineTo(18, 24); c.closePath(); c.fill();
+  });
+  ic('ic_revive', '#ffe3ea', (c) => {
+    c.fillStyle = '#ff8fab'; c.strokeStyle = INK; c.lineWidth = 2; heartPath(c, 22, 24, 14); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; c.fillRect(19.5, 15, 5, 14); c.fillRect(15, 19.5, 14, 5);
+  });
+  ic('ic_seed', '#fff6c2', (c) => drawSeed(c, 22, 23, 11));
+  tex(scene, 'seed', 24, 26, (c) => drawSeed(c, 12, 13, 9));
   ic('ic_kill', '#ffffff', (c) => drawSlime(c, 22, 24, 11, '#9ee6c4', { shadow: false, lw: 2 }));
 }
