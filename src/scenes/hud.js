@@ -100,7 +100,7 @@ export class Hud extends Phaser.Scene {
     const b2 = button(this, px, py + 46, pw - 60, 56, soundLabel(), 0x8ecbff, () => {
       save.data.sound = !save.data.sound; save.write(); Sound.setEnabled(save.data.sound); b2.label.setText(soundLabel());
     }, 22, () => Sound.play('click'));
-    const b3 = button(this, px, py + 118, pw - 60, 56, '그만하고 처음으로', 0xff8fab, () => this.quit(), 22, () => Sound.play('click'));
+    const b3 = button(this, px, py + 118, pw - 60, 56, '그만하기', 0xff8fab, () => this.askQuit(), 22, () => Sound.play('click'));
     m.add([dim, panel, title, b1, b2, b3]);
     this.menu = m;
   }
@@ -113,11 +113,19 @@ export class Hud extends Phaser.Scene {
     if (!this.g.inLevelUp) this.scene.resume('Game');
   }
 
-  quit() {
-    Sound.music(false);
-    this.scene.stop('LevelUp');
-    this.scene.stop('Game');
-    this.scene.start('Title');
+  // 그만하기 전에 한 번 더 묻는다 (잘못 눌러 판을 날리지 않게)
+  askQuit() {
+    const { w, h } = viewSize(this);
+    const m = this.menu, [dim, panel, title] = m.list;
+    m.list.slice(3).forEach((o) => o.destroy());
+    m.removeAll(); m.add([dim, panel, title]);
+    title.setText('여기서 그만할까요?');
+    const px = w / 2, py = h / 2, bw = Math.min(w - 48, 330) - 60;
+    m.add([
+      txt(this, px, py - 62, '지금까지 모은 황금 모이와\n기록은 남아요', 20, '#7a625c', { ls: 4 }),
+      button(this, px, py + 34, bw, 60, '계속하기', 0x7bd88f, () => this.resumeGame(), 26),
+      button(this, px, py + 114, bw, 56, '그만하기', 0xff8fab, () => this.g.giveUp(), 22, () => Sound.play('click')),
+    ]);
   }
 
   update(time, delta) {

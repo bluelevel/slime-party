@@ -308,6 +308,19 @@ fs.mkdirSync(out, { recursive: true });
       g.dbg.god = false; g.revives = 1; g.p.hp = 1; g.p.hurtCd = 0;
       g.hurtPlayer(999);
       out.push([!g.over && g.p.hp === Math.round(g.p.maxHp * 0.5) && g.revives === 0, `한 번 더!: 쓰러져도 체력 절반으로 일어남 (${g.p.hp}/${g.p.maxHp})`]);
+      const hpR = g.p.hp, txtR = g.banner.text;
+      g.spawnBoss(BOSSES[0]); const land = () => { const e = g.boss; e.x = g.p.x; e.y = g.p.y; g.bossLand(e); };
+      land(); const hpSafe = g.p.hp;
+      g.p.safeT = 0; land(); const hpAfter = g.p.hp;
+      out.push([hpSafe === hpR && hpAfter < hpR, `한 번 더!: 무적 중에는 보스 착지도 막고, 끝나면 맞음 (${hpR} → ${hpSafe} → ${hpAfter})`]);
+      const ch0 = g.ch; g.ch = D.CHARS.duck; g.revive(); const txtD = g.banner.text; g.ch = ch0;
+      out.push([txtR === `${ch0.name}가 다시 일어났어요!` && txtD === '꽥꽥이가 다시 일어났어요!', `부활 문구가 친구 이름과 맞음 (${txtD})`]);
+      g.killEnemy(g.boss);
+      out.push([g.banner.text.startsWith('대왕 슬라임을 '), `보스 문구 조사 (${g.banner.text})`]);
+      // 보스가 떨어뜨린 사탕을 치운다 (뒤 검사 도중에 레벨 업 창이 뜨지 않게)
+      g.gems.forEach((x) => { x.img.setVisible(false); g.gemPool.push(x); }); g.gems.length = 0;
+      g.items.forEach((x) => x.img.destroy()); g.items.length = 0;
+      clear(); g.pending = 0; g.revives = 0; g.p.safeT = 0; g.p.hurtCd = 0; g.bossKills = 0;
       g.dbg.god = true; g.p.hp = g.p.maxHp;
 
       // 11) 서버 밸런스 값(Remote Config): 모이 배수, 슬라임 체력 배수, 강화 가격 배수가 실제로 적용되는지
@@ -443,6 +456,31 @@ fs.mkdirSync(out, { recursive: true });
       out.push([!same && newer && Update.latest === VERSION + 1, `새 버전 알림: 같은 버전이면 조용, 서버가 ${VERSION + 1}이면 알림`]);
       return out;
     }));
+
+    // 15) 그만하기: 한 번 더 묻고, 쓰러진 판처럼 모이와 기록을 준다 (새 판에서 버튼을 직접 누른다)
+    await p.goto(BASE + '/?debug&play&fakenet');
+    await p.waitForFunction(() => window.__game && window.__game.scene.isActive('Hud'));
+    await wait(600);
+    const coins0 = await p.evaluate(() => {
+      const g = window.__game.scene.getScene('Game'); g.t = 65; g.kills = 60;
+      return JSON.parse(localStorage.getItem('slimeparty.v1') || '{}').prog?.coins || 0;
+    });
+    await p.mouse.click(pbx, pby); await wait(300);
+    await p.mouse.click(206, 915 / 2 + 118); await wait(300);
+    await shot('10-quit-ask');
+    const asked = await p.evaluate(() => { const G = window.__game; return !G.scene.isActive('Result') && !G.scene.getScene('Game').over && G.scene.getScene('Hud').menu.list[2].text; });
+    await p.mouse.click(206, 915 / 2 + 34); await wait(300);
+    const resumed = await p.evaluate(() => window.__game.scene.isActive('Game') && !window.__game.scene.getScene('Hud').menu);
+    await p.mouse.click(pbx, pby); await wait(300);
+    await p.mouse.click(206, 915 / 2 + 118); await wait(300);
+    await p.mouse.click(206, 915 / 2 + 114); await wait(700);
+    await shot('11-quit-result');
+    const q = await p.evaluate(() => {
+      const G = window.__game, d = JSON.parse(localStorage.getItem('slimeparty.v1') || '{}');
+      return { result: G.scene.isActive('Result'), coins: d.prog?.coins || 0, best: d.bestTime, cause: G.scene.getScene('Game').cause };
+    });
+    results.push([asked === '여기서 그만할까요?' && resumed, '그만하기: 먼저 물어보고, 계속하기를 누르면 이어서 함']);
+    results.push([q.result && q.coins - coins0 === 9 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개와 기록(${Math.floor(q.best)}초)을 받음`]);
 
     const fails = results.filter(([ok]) => !ok);
     results.forEach(([ok, msg]) => { if (!ok || process.env.VERBOSE) console.log((ok ? 'PASS ' : 'FAIL ') + msg); });

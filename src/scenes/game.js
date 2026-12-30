@@ -4,7 +4,7 @@ import {
   spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE,
 } from '../data.js';
 import { Prog } from '../prog.js';
-import { TS, DPR, FONT, INK, setupCam, viewSize, save } from '../ui.js';
+import { TS, DPR, FONT, INK, setupCam, viewSize, save, eul } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net, scoreOf } from '../net.js';
 import { Report } from '../report.js';
@@ -30,7 +30,7 @@ export class Game extends Phaser.Scene {
     this.t = this.dbg.t;
     this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
     this.over = false; this.won = false; this.inLevelUp = false;
-    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, blink: 2, moving: false, hurtT: 0, frame: '' };
+    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, safeT: 0, blink: 2, moving: false, hurtT: 0, frame: '' };
     // 영구 강화·캐릭터·모드는 판을 시작할 때 고정한다
     const pd = Prog.d;
     this.U = { ...pd.upg };
@@ -211,6 +211,7 @@ export class Game extends Phaser.Scene {
     p.moving = Math.abs(mx) + Math.abs(my) > 0.05;
     if (mx < -0.1) this.pImg.setFlipX(true); else if (mx > 0.1) this.pImg.setFlipX(false);
     p.hurtCd = Math.max(0, p.hurtCd - dt);
+    p.safeT = Math.max(0, p.safeT - dt);
     if (this.regen) p.hp = Math.min(p.maxHp, p.hp + this.regen * dt);
 
     // 모습: 맞은 얼굴 > 걷기(한 번 뛸 때마다 왼발·오른발) > 서서 눈 깜빡
@@ -428,7 +429,7 @@ export class Game extends Phaser.Scene {
 
   hurtPlayer(dmg, from = '') {
     const p = this.p;
-    if (this.dbg.god || p.hurtCd > 0 || this.over) return;
+    if (this.dbg.god || p.hurtCd > 0 || p.safeT > 0 || this.over) return;
     this.cause = from;
     p.hp -= dmg; p.hurtCd = 0.6; p.hurtT = 0.4;
     this.pImg.setTintFill(0xff6b6b);
@@ -488,7 +489,7 @@ export class Game extends Phaser.Scene {
     this.time.delayedCall(700, () => this.gems.forEach((g) => (g.pull = true)));
     this.pending++;
     this.bossKills++;
-    this.banner = { text: `${def.name}을(를) 물리쳤어요! 보너스 강화!`, until: this.t + 3, big: true };
+    this.banner = { text: `${eul(def.name)} 물리쳤어요! 보너스 강화!`, until: this.t + 3, big: true };
   }
 
   compact() {
@@ -785,7 +786,7 @@ export class Game extends Phaser.Scene {
     this.revived = true;
     const p = this.p;
     this.revives--;
-    p.hp = Math.round(p.maxHp * 0.5); p.hurtCd = 2.5;
+    p.hp = Math.round(p.maxHp * 0.5); p.hurtCd = p.safeT = 2.5;   // safeT: 보스 착지도 막는 무적
     this.pImg.clearTint();
     this.cam.shake(260, 0.01); this.cam.flash(250, 255, 245, 200);
     Sound.play('levelup');
@@ -797,7 +798,7 @@ export class Game extends Phaser.Scene {
       if (dx * dx + dy * dy < 180 * 180 && !e.boss) { const l = Math.hypot(dx, dy) || 1; e.kbx += dx / l * 600; e.kby += dy / l * 600; }
     });
     this.dmgText(p.x, p.y - 34, '한 번 더!', true, '#ffd84a');
-    this.banner = { text: '삐약이가 다시 일어났어요!', until: this.t + 2 };
+    this.banner = { text: `${this.ch.name}가 다시 일어났어요!`, until: this.t + 2 };
   }
 
   // ---------- 끝 ----------
@@ -821,6 +822,15 @@ export class Game extends Phaser.Scene {
     this.time.delayedCall(1800, () => this.finish(true));
   }
 
+  // 일시정지에서 그만하기: 쓰러진 판처럼 그때까지의 모이와 기록을 준다
+  giveUp() {
+    if (this.over) return;
+    this.over = true;
+    this.cause = 'quit';
+    Sound.music(false);
+    this.finish(false, true);
+  }
+
   // 판 기록 한 건 (firestore.rules의 validRun과 모양이 같아야 한다)
   runRecord(rec) {
     const ints = (m) => { const o = {}; for (const k in m) o[k] = Math.floor(m[k]) || 0; return o; };
@@ -834,9 +844,9 @@ export class Game extends Phaser.Scene {
     };
   }
 
-  finish(won) {
+  finish(won, quit = false) {
     const d = save.data;
-    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
+    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, quit, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
     // 영구 진행: 모이 지급, 해금 (시험용 시작 옵션을 쓴 판은 기록·보상 없음)
     const cheat = this.dbg.t > 0 || this.dbg.lv > 0 || this.dbg.god;
     const reward = cheat ? { coins: 0, unlocked: [] } : Prog.finishRun({ time: rec.time, kills: rec.kills, bosses: this.bossKills, won, mode: this.mode });

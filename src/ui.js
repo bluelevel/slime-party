@@ -71,6 +71,9 @@ export function button(scene, x, y, w, h, label, fill, onClick, size = 26, play)
   return c;
 }
 
+// 받침이 있으면 '을', 없으면 '를'
+export const eul = (s) => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
+
 export function fmtTime(sec) {
   sec = Math.max(0, Math.floor(sec));
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');

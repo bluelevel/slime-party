@@ -18,11 +18,11 @@ export class Result extends Phaser.Scene {
     g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(px - pw / 2, top, pw, ph, 28);
     g.lineStyle(4, INKX, 1); g.strokeRoundedRect(px - pw / 2, top, pw, ph, 28);
 
-    const title = txt(this, px, top + 52, r.won ? '클리어!' : '쓰러졌어요…', 42, r.won ? '#ffd84a' : '#ff8fab', { stroke: INK, st: 8 });
+    const title = txt(this, px, top + 52, r.won ? '클리어!' : r.quit ? '여기까지!' : '쓰러졌어요…', 42, r.won ? '#ffd84a' : '#ff8fab', { stroke: INK, st: 8 });
     title.setScale(0.4);
     this.tweens.add({ targets: title, scale: 1, duration: 420, ease: 'Back.easeOut' });
     const who = (CHARS[r.char] || CHARS.chick).name;
-    txt(this, px, top + 98, r.won ? `${who}가 5분을 버텼어요!` : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
+    txt(this, px, top + 98, r.won ? `${who}가 5분을 버텼어요!` : r.quit ? '모은 황금 모이는 잘 챙겼어요' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
     if (r.mode === 'hard') {
       const tag = txt(this, px + pw / 2 - 22, top + 24, '어려움', 15, '#ffffff', { stroke: '#e8557a', st: 5, ox: 1 });
       tag.setAngle(8);
