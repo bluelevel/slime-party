@@ -41,7 +41,7 @@ export class Game extends Phaser.Scene {
     this.tune = { ...TUNE };   // 서버 값은 판 도중에 바뀌지 않게 시작할 때 고정
     this.rerolls = this.U.reroll || 0;
     this.revives = this.U.revive || 0;
-    this.bossKills = 0;
+    this.bossKills = 0; this.kingDown = false;
     // 판 기록(밸런스 분석용): 고른 카드 순서, 레벨이 오른 시각, 마지막에 맞은 것
     this.picks = []; this.lvAt = []; this.cause = ''; this.revived = false;
     Wake.set(true);
@@ -489,7 +489,8 @@ export class Game extends Phaser.Scene {
     this.time.delayedCall(700, () => this.gems.forEach((g) => (g.pull = true)));
     this.pending++;
     this.bossKills++;
-    this.banner = { text: `${eul(def.name)} 물리쳤어요! 보너스 강화!`, until: this.t + 3, big: true };
+    if (def.king) this.kingDown = true;
+    this.banner = { text: `${eul(def.name)} 물리쳤어요! ${def.king ? '황금 모이 듬뿍!' : '보너스 강화!'}`, until: this.t + 3, big: true };
   }
 
   compact() {
@@ -846,10 +847,10 @@ export class Game extends Phaser.Scene {
 
   finish(won, quit = false) {
     const d = save.data;
-    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, quit, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
+    const rec = { time: Math.min(this.t, CLEAR_TIME), kills: this.kills, level: this.level, won, quit, king: this.kingDown, weapons: { ...this.weapons }, passives: { ...this.passives }, mode: this.mode, char: this.chId };
     // 영구 진행: 모이 지급, 해금 (시험용 시작 옵션을 쓴 판은 기록·보상 없음)
     const cheat = this.dbg.t > 0 || this.dbg.lv > 0 || this.dbg.god;
-    const reward = cheat ? { coins: 0, unlocked: [] } : Prog.finishRun({ time: rec.time, kills: rec.kills, bosses: this.bossKills, won, mode: this.mode });
+    const reward = cheat ? { coins: 0, unlocked: [] } : Prog.finishRun({ time: rec.time, kills: rec.kills, bosses: this.bossKills, king: this.kingDown, won, mode: this.mode });
     rec.coins = reward.coins; rec.unlocked = reward.unlocked; rec.cheat = cheat;
     Wake.set(false);
     if (!cheat || this.dbg.report) Report.push('runs', this.runRecord(rec));

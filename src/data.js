@@ -27,7 +27,7 @@ export const ENEMIES = {
 export const BOSSES = [
   { at: 90,  name: '대왕 슬라임', tex: 'boss1', r: 44, hp: 900,  speed: 46, dmg: 18, slam: 22, color: 0x8edfb8 },
   { at: 180, name: '보라 대왕 슬라임', tex: 'boss2', r: 48, hp: 2600, speed: 50, dmg: 22, slam: 28, color: 0xb39cff },
-  { at: 270, name: '슬라임 킹', tex: 'boss3', r: 54, hp: 6000, speed: 54, dmg: 26, slam: 34, color: 0xffd56b },
+  { at: 255, name: '슬라임 킹', king: true, tex: 'boss3', r: 54, hp: 3600, speed: 54, dmg: 26, slam: 34, color: 0xffd56b },
 ];
 
 // 슬라임 떼가 주인공을 빙 둘러싸고 몰려오는 시각(초)
@@ -62,7 +62,7 @@ export const WEAPONS = {
   bubble: {
     name: '비눗방울 방패', icon: 'ic_bubble',
     desc: ['가까이 온 슬라임을 계속 아프게, 느리게 해요', '방울이 커져요', '더 아파요', '더 커지고 더 느리게 해요', '훨씬 아프고 자주 터져요'],
-    stats: [{ r: 58, dmg: 4, cd: 0.55, slow: 0.15 }, { r: 68 }, { dmg: 7 }, { r: 82, slow: 0.3 }, { dmg: 11, cd: 0.45 }],
+    stats: [{ r: 64, dmg: 8, cd: 0.55, slow: 0.2 }, { r: 76 }, { dmg: 13 }, { r: 92, slow: 0.35 }, { dmg: 20, cd: 0.4 }],
   },
   rocket: {
     name: '팡팡 폭죽', icon: 'ic_rocket',
@@ -90,7 +90,7 @@ export function weaponStats(id, lv) {
 
 // ---------- 영구 강화 (황금 모이로 산다) ----------
 // per: 단계당 효과, desc의 {v}에 단계당 수치가 들어간다. cost: 다음 단계 가격 = base × (지금 단계+1)^1.5 (5 단위로 반올림)
-// 전부 사는 데 황금 모이 2,485개 ≈ 5분 클리어 판(약 185개) 13~14판
+// 전부 사는 데 황금 모이 2,485개 ≈ 5분 클리어 판(킹 못 잡으면 약 165개, 잡으면 225개) 11~15판
 export const UPGRADES = {
   hp:     { name: '튼튼한 몸',   icon: 'ic_feather', max: 5, base: 15,  per: 10,   desc: '최대 체력 +{v}' },
   power:  { name: '힘센 부리',   icon: 'ic_power',   max: 5, base: 20,  per: 0.05, desc: '모든 공격 +{v}%' },
@@ -116,8 +116,9 @@ export const CHARS = {
 // ---------- 어려움 (5분을 한 번 버티면 열림) ----------
 export const HARD = { hp: 1.7, dmg: 1.4, speed: 1.08, spawn: 1.2, coin: 1.5 };
 
-// 한 판에 받는 황금 모이: 10초마다 1, 20마리마다 1, 보스마다 20, 클리어 50 (어려움은 1.5배)
+// 한 판에 받는 황금 모이: 10초마다 1, 20마리마다 1, 보스마다 20, 슬라임 킹은 40 더, 클리어 50 (어려움은 1.5배)
+export const KING_COINS = 40;
 export function coinReward(run) {
-  const base = Math.floor(run.time / 10) + Math.floor(run.kills / 20) + 20 * (run.bosses || 0) + (run.won ? 50 : 0);
+  const base = Math.floor(run.time / 10) + Math.floor(run.kills / 20) + 20 * (run.bosses || 0) + (run.king ? KING_COINS : 0) + (run.won ? 50 : 0);
   return Math.round(base * (run.mode === 'hard' ? HARD.coin : 1) * TUNE.coin_mult);
 }
