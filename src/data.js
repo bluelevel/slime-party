@@ -37,9 +37,9 @@ export const leadType = (t) => (t > 200 ? 'peach' : t > 90 ? 'grape' : 'mint');
 export const ITEM_RATE = 0.004, ITEM_GAP = 25;
 export const ITEMS = {
   magnet: { name: '왕자석',     tex: 'it_magnet', w: 1,   desc: '땅에 있는 사탕을 모두 빨아들여요' },
-  star:   { name: '무적 별',    tex: 'it_star',   w: 0.8, desc: '6초 동안 무적! 부딪치면 슬라임이 날아가요', time: 6, speed: 1.25, dmg: 45 },
+  star:   { name: '무적 별',    tex: 'it_star',   w: 0.8, desc: '3초 동안 무적! 부딪치면 슬라임이 날아가요', time: 3, speed: 1.25, dmg: 45 },
   bomb:   { name: '왕폭죽',     tex: 'it_bomb',   w: 1,   desc: '화면 안의 슬라임을 모두 펑!', dmg: 70 },
-  ice:    { name: '얼음 사탕',  tex: 'it_ice',    w: 1,   desc: '보스 빼고 5초 동안 꽁꽁!', time: 5 },
+  ice:    { name: '얼음 사탕',  tex: 'it_ice',    w: 1,   desc: '보스 빼고 3초 동안 꽁꽁!', time: 3 },
 };
 export const GOLD_AT = [120, 300, 480];   // 보물 슬라임이 나오는 시각(초)
 
