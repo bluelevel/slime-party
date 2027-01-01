@@ -4,6 +4,8 @@ import { INK } from './ui.js';
 
 const S = 2;
 const TAU = Math.PI * 2;
+export const NUM = { w: 46, h: 60, size: 48, tight: -14 };   // 피해 숫자 글꼴 칸 (실제 픽셀). tight: 글자 사이
+export const BIG = 2.6;   // 첫 화면용 큰 그림 배율
 
 function tex(scene, key, w, h, draw) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -94,6 +96,24 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
     c.moveTo(cx - s * 0.62, cy - s * 0.42); c.lineTo(cx - s * 0.18, cy - s * 0.24);
     c.moveTo(cx + s * 0.62, cy - s * 0.42); c.lineTo(cx + s * 0.18, cy - s * 0.24);
     c.stroke();
+  }
+  if (o.fuse) {
+    // 폭탄: 머리 위 심지와 불꽃
+    c.strokeStyle = INK; c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(cx, cy - s * 0.92); c.quadraticCurveTo(cx + s * 0.05, cy - s * 1.25, cx + s * 0.34, cy - s * 1.22); c.stroke();
+    c.fillStyle = '#ffd84a'; c.lineWidth = 1.6; starPath(c, cx + s * 0.45, cy - s * 1.2, s * 0.26, 0.5, 0.3, 6); c.fill(); c.stroke();
+  }
+  if (o.spit && !o.hurt) {
+    // 퉤퉤: 동그랗게 내민 입
+    c.fillStyle = '#6f9a3a'; c.strokeStyle = INK; c.lineWidth = Math.max(1.8, lw * 0.8);
+    c.beginPath(); c.ellipse(cx, cy + s * 0.3, s * 0.24, s * 0.2, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = '#4a3530'; c.beginPath(); c.ellipse(cx, cy + s * 0.31, s * 0.11, s * 0.09, 0, 0, TAU); c.fill();
+  }
+  if (o.twin) {
+    // 쌍둥이: 가운데 갈라진 금과 앞에 붙은 작은 얼굴
+    c.strokeStyle = 'rgba(74,53,48,.55)'; c.lineWidth = 1.8; c.setLineDash([3, 3]);
+    c.beginPath(); c.moveTo(cx, cy - s * 0.9); c.lineTo(cx, cy - s * 0.28); c.stroke(); c.setLineDash([]);
+    drawSlime(c, cx + s * 0.72, cy + s * 0.4, s * 0.48, '#c8ecff', { shadow: false, lw: 2, hurt: o.hurt });
   }
   if (o.leaf) {
     c.fillStyle = '#7bd88f'; c.lineWidth = 2;
@@ -266,6 +286,11 @@ export function makeArt(scene) {
     one('_hurt', { hurt: true });
   }
 
+  // 첫 화면용 큰 그림 (작은 그림을 늘리면 테두리가 거칠어서 따로 그린다)
+  for (const kind of ['chick', 'duck', 'penguin']) for (const blink of [false, true]) {
+    tex(scene, kind + '_big' + (blink ? '_blink' : ''), 56 * BIG, 52 * BIG, (c) => { c.scale(BIG, BIG); drawChick(c, 28, 26, 16, { kind, blink, lw: 2.4 }); });
+  }
+
   // 슬라임들
   // 슬라임·보스마다 맞은 얼굴(_hurt)도 같이
   const sl = (key, s, col, o = {}) => {
@@ -276,6 +301,10 @@ export function makeArt(scene) {
   sl('slime_grape', 10, '#c9b6ff');
   sl('slime_peach', 17, '#ffbf8a', { angry: true });
   sl('slime_berry', 22, '#ff9aa2', { angry: true, leaf: true, lw: 3 });
+  sl('slime_twin', 15, '#8fd3f4', { twin: true });
+  sl('slime_baby', 9, '#c8ecff');
+  sl('slime_bomb', 14, '#ff8a75', { angry: true, fuse: true });
+  sl('slime_spit', 15, '#b7dd6b', { spit: true });
   sl('boss1', 44, '#8edfb8', { crown: true, angry: true, lw: 4, shadow: false });
   sl('boss2', 48, '#b39cff', { crown: true, angry: true, lw: 4, shadow: false });
   sl('boss3', 54, '#ffd56b', { crown: true, angry: true, lw: 4.5, shadow: false });
@@ -351,6 +380,70 @@ export function makeArt(scene) {
     const g = c.createRadialGradient(64, 64, 30, 64, 64, 92);
     g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,1)');
     c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  });
+
+  // 퉤퉤 슬라임의 침방울, 밤에 빛나는 점, 은은한 빛
+  tex(scene, 'spitball', 18, 18, (c) => {
+    c.fillStyle = '#d4f08a'; c.strokeStyle = INK; c.lineWidth = 2.2; circle(c, 9, 9, 6.5); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; circle(c, 7, 7, 1.8); c.fill();
+  });
+  tex(scene, 'glow', 64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  });
+  // 피해 숫자 글꼴: 숫자 10개를 한 줄로 구워 둔다 (글자를 매번 새로 그리지 않아 가볍다). 칸 크기는 NUM
+  tex(scene, 'numfont', NUM.w * 10 / S, NUM.h / S, (c) => {
+    c.font = `${NUM.size / S}px Jua, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.strokeStyle = INK; c.fillStyle = '#fff'; c.lineWidth = 5.5;
+    for (let i = 0; i < 10; i++) { const x = (i + 0.5) * NUM.w / S, y = NUM.h / S / 2 + 1; c.strokeText(String(i), x, y); c.fillText(String(i), x, y); }
+  });
+  scene.cache.bitmapFont.add('num', Phaser.GameObjects.RetroFont.Parse(scene, { image: 'numfont', width: NUM.w, height: NUM.h, chars: '0123456789', charsPerRow: 10, offset: { x: 0, y: 0 }, spacing: { x: 0, y: 0 }, lineSpacing: 0 }));
+
+  // 땅의 장식 (부딪히지 않는 그림)
+  const flower = (c, x, y, r, col) => {
+    c.strokeStyle = INK; c.lineWidth = 1.4; c.fillStyle = col;
+    for (let k = 0; k < 5; k++) { const a = k * TAU / 5 - 1.57; circle(c, x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.72); c.fill(); c.stroke(); }
+    c.fillStyle = '#ffd84a'; circle(c, x, y, r * 0.6); c.fill(); c.stroke();
+  };
+  const grass = (c, x, y, rx, ry, col = 'rgba(160,210,130,.55)') => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill(); };
+  tex(scene, 'deco0', 120, 84, (c) => {
+    grass(c, 60, 46, 56, 32);
+    [[30, 40, '#ffb3c6'], [56, 26, '#ffffff'], [84, 38, '#ffd98a'], [46, 58, '#c9b6ff'], [74, 60, '#ffb3c6']].forEach(([x, y, col]) => flower(c, x, y, 5.5, col));
+  });
+  tex(scene, 'deco1', 150, 96, (c) => {
+    grass(c, 75, 50, 73, 43);
+    c.fillStyle = '#a5dcf5'; c.strokeStyle = 'rgba(74,53,48,.6)'; c.lineWidth = 2.5;
+    c.beginPath(); c.ellipse(75, 48, 58, 31, 0, 0, TAU); c.fill(); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 3;
+    c.beginPath(); c.ellipse(66, 42, 36, 16, 0, 3.5, 4.6); c.stroke(); c.beginPath(); c.ellipse(84, 54, 24, 9, 0, 0.3, 1.5); c.stroke();
+    c.fillStyle = '#8fd08a'; c.strokeStyle = INK; c.lineWidth = 1.6;
+    [[48, 56, 10], [102, 40, 8]].forEach(([x, y, r]) => { c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, 0.4, TAU - 0.2); c.closePath(); c.fill(); c.stroke(); });
+    flower(c, 50, 53, 3.6, '#ffc2d4');
+  });
+  tex(scene, 'deco2', 80, 64, (c) => {
+    grass(c, 40, 48, 38, 14);
+    [[28, 40, 1], [52, 46, 0.7]].forEach(([x, y, k]) => {
+      c.strokeStyle = INK; c.lineWidth = 2; c.fillStyle = '#fff3e0';
+      rr(c, x - 6 * k, y - 4 * k, 12 * k, 15 * k, 5 * k); c.fill(); c.stroke();
+      c.fillStyle = '#ff8f8f'; c.beginPath(); c.moveTo(x - 16 * k, y); c.quadraticCurveTo(x, y - 34 * k, x + 16 * k, y); c.quadraticCurveTo(x, y + 6 * k, x - 16 * k, y); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = '#fff'; circle(c, x - 5 * k, y - 7 * k, 2.8 * k); c.fill(); circle(c, x + 5 * k, y - 9 * k, 2.2 * k); c.fill();
+    });
+  });
+  tex(scene, 'deco3', 90, 60, (c) => {
+    grass(c, 45, 42, 43, 16);
+    c.strokeStyle = 'rgba(74,53,48,.75)'; c.lineWidth = 2.2;
+    [[34, 32, 20, 15, '#dcd6d0'], [60, 39, 12, 9, '#ece6df']].forEach(([x, y, rx, ry, col]) => {
+      c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(x - rx * 0.35, y - ry * 0.45, rx * 0.3, ry * 0.18, -0.4, 0, TAU); c.fill();
+    });
+  });
+  tex(scene, 'deco4', 84, 66, (c) => {
+    grass(c, 42, 48, 40, 15);
+    c.strokeStyle = INK; c.lineWidth = 2.2; c.fillStyle = '#c99c72';
+    c.beginPath(); c.moveTo(22, 26); c.lineTo(20, 48); c.quadraticCurveTo(42, 58, 64, 48); c.lineTo(62, 26); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#f2d9b4'; c.beginPath(); c.ellipse(42, 26, 20, 9, 0, 0, TAU); c.fill(); c.stroke();
+    c.lineWidth = 1.5; c.strokeStyle = '#b98d62'; c.beginPath(); c.ellipse(42, 26, 11, 5, 0, 0, TAU); c.stroke(); c.beginPath(); c.ellipse(42, 26, 4, 2, 0, 0, TAU); c.stroke();
   });
 
   // 사탕(경험치)과 아이템

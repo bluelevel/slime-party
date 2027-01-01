@@ -269,9 +269,10 @@ fs.mkdirSync(out, { recursive: true });
       for (const id in DE.EVOS) {
         clear(); g.weapons = { [id]: DE.EVO_LV }; g.passives = {}; g.recalc(); g.ws.star.cd = g.ws.rocket.cd = g.ws.bubble.cd = 0; g.ws.bubble.wave = 0.1;
         const es = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, e = g.spawnEnemy('peach', g.p.x + Math.cos(a) * 95, g.p.y + Math.sin(a) * 95); e.hp = e.maxHp = 1e6; es.push(e); }
-        for (let i = 0; i < 60; i++) { g.buildGrid(); g.updateWeapons(1 / 30); }
+        const sec = id === 'rocket' ? 5 : 2;   // 폭죽은 무작위로 골라 쏘아서 두 번 쏠 때까지 본다
+        for (let i = 0; i < sec * 30; i++) { g.buildGrid(); g.updateWeapons(1 / 30); }
         const hurt = es.filter((e) => e.hp < 1e6).length, sum = Math.round(es.reduce((n, e) => n + 1e6 - e.hp, 0));
-        out.push([hurt >= (id === 'star' ? 5 : 8), `진화 ${DE.EVOS[id].name}: 2초 동안 12마리 중 ${hurt}마리, 피해 ${sum}`]);
+        out.push([hurt >= (id === 'star' ? 5 : 8), `진화 ${DE.EVOS[id].name}: ${sec}초 동안 12마리 중 ${hurt}마리, 피해 ${sum}`]);
       }
       clear(); g.rockets.forEach((r) => r.img.destroy()); g.rockets.length = 0; g.bursts.length = 0;
       g.shots.forEach((x) => { x.dead = true; }); g.updateShots(0);
@@ -496,10 +497,10 @@ fs.mkdirSync(out, { recursive: true });
 
       g.dbg.god = false; g.p.hurtCd = 0; g.p.hp = 999; g.hurtPlayer(1, 'grape'); g.dbg.god = true; g.p.hp = g.p.maxHp;
       const rec = g.runRecord({ time: 123.456, kills: 77, level: 9, won: false, coins: 31 });
-      const runKeys = ['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives', 'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab'];
+      const runKeys = ['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives', 'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg'];
       const ints = (m) => Object.values(m).every(Number.isInteger);
       out.push([Object.keys(rec).every((k) => runKeys.includes(k)) && rec.time === 123.5 && rec.cause === 'grape' && rec.picks.length > 0
-        && ints(rec.upg) && ints(rec.weapons) && Object.keys(rec.tune).length <= 20 && typeof rec.tune.spawn_mult === 'number',
+        && ints(rec.upg) && ints(rec.weapons) && ints(rec.dmg) && Object.keys(rec.tune).length <= 20 && typeof rec.tune.spawn_mult === 'number',
         `판 기록: 규칙(validRun)이 받는 모양, 고른 카드 ${rec.picks.length}장, 마지막에 맞은 것 ${rec.cause}`]);
       const r0 = Net.fake.store.runs.length;
       Report.push('runs', rec); await tick();
@@ -538,7 +539,7 @@ fs.mkdirSync(out, { recursive: true });
       return { result: G.scene.isActive('Result'), coins: d.prog?.coins || 0, best: d.bestTime, cause: G.scene.getScene('Game').cause };
     });
     results.push([asked === '여기서 그만할까요?' && resumed, '그만하기: 먼저 물어보고, 계속하기를 누르면 이어서 함']);
-    results.push([q.result && q.coins - coins0 === 9 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개와 기록(${Math.floor(q.best)}초)을 받음`]);
+    results.push([q.result && q.coins - coins0 === 9 + 10 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개(첫 판 업적 10개 포함)와 기록(${Math.floor(q.best)}초)을 받음`]);
 
     // 16) 이어서 하기: 판 도중 앱이 꺼져도(새로 고침) 레벨·무기·적까지 그대로, 멈춘 채로 시작
     await p.evaluate(() => localStorage.removeItem('slimeparty.v1'));
@@ -611,7 +612,7 @@ fs.mkdirSync(out, { recursive: true });
       const S = G.scene.getScene('Settings'), o = save.data.opt;
       S.set('music', 0); S.set('sfx', 1); const v = { ...Sound.vol };
       const g = G.scene.getScene('Game'); let shakes = 0, texts = 0;
-      const ctx = { cam: { shake: () => shakes++ }, textPool: [], get texts() { texts++; return { length: 99 }; } };
+      const ctx = { cam: { shake: () => shakes++ }, textPool: [], numPool: [], get texts() { texts++; return { length: 99 }; } };
       S.set('shake', 0); g.shake.call(ctx, 100, 1); const off = shakes; S.set('shake', 1); g.shake.call(ctx, 100, 1);
       const num = (v2, crit) => { S.set('num', v2); texts = 0; g.dmgText.call(ctx, 0, 0, 5, crit); return texts; };
       const n = [num(0, true), num(1, false), num(1, true), num(2, false)];
@@ -621,6 +622,66 @@ fs.mkdirSync(out, { recursive: true });
     });
     await wait(200); await shot('14-settings');
     results.push([se.v.music === 0 && se.v.sfx === 1 && se.off === 0 && se.on === 1 && se.n[0] === 0 && se.n[1] === 0 && se.n[2] > 0 && se.n[3] > 0 && se.stored === 1, '설정: 배경음·효과음 따로, 흔들림 끄기, 피해 숫자, 저장']);
+
+    // 19) 새 슬라임, 보스 등장·음악, 숫자 합치기, 무기별 피해, 밤, 땅 장식
+    await p.goto(BASE + '/?debug&play&fakenet');
+    await p.waitForFunction(() => window.__game && window.__game.scene.isActive('Hud'));
+    await wait(300);
+    const nw = await p.evaluate(async () => {
+      const D = await import('/src/data.js'), { Sound } = await import('/src/audio.js');
+      const G = window.__game, g = G.scene.getScene('Game'), p2 = g.p, out = [];
+      g.scene.pause();
+      const reset = () => { g.enemies.forEach((e) => e.alive && g.killEnemy(e, false)); g.compact(); g.buildGrid(); g.bursts = []; p2.hp = p2.maxHp = 1000; p2.hurtCd = p2.safeT = 0; };
+      const run = (sec) => { for (let i = 0; i < sec * 60; i++) { g.t += 1 / 60; g.updateEnemies(1 / 60); g.updateSpits(1 / 60); g.updateRockets(1 / 60); g.compact(); p2.hurtCd = Math.max(0, p2.hurtCd - 1 / 60); } };
+      reset();
+      const tw = g.spawnEnemy('twin', p2.x + 300, p2.y); g.killEnemy(tw); g.compact();
+      out.push([g.enemies.length === 2 && g.enemies.every((e) => e.type === 'baby') && g.seen.twin === 1, `쌍둥이 슬라임: 물리치면 아기 ${g.enemies.length}마리`]);
+      g.killEnemy(g.enemies[0]); out.push([!g.seen.baby, '아기 슬라임은 도감에 안 셈']);
+      // 폭탄: 가만히 있으면 fuse초 뒤에 맞고, 멀리 가면 안 맞고, 먼저 물리치면 다른 슬라임만 다친다
+      const bomb = (act) => { reset(); const b = g.spawnEnemy('bomb', p2.x + 55, p2.y); b.speed = 0; run(0.1); const lit = b.fuse > 0 && !!b.warn; const x0 = p2.x; act(b); run(1.2); p2.x = x0; return { lit, lost: Math.round(1000 - p2.hp), dead: !b.alive }; };
+      const stay = bomb(() => {}), away = bomb(() => { p2.x -= 200; });
+      let near; const early = bomb((b) => { near = g.spawnEnemy('berry', b.x + 30, b.y); near.speed = 0; near.x = b.x + 60; g.killEnemy(b); p2.x -= 200; });
+      out.push([stay.lit && stay.dead && stay.lost === D.ENEMIES.bomb.boom && away.lost === 0 && away.dead && early.lost === 0 && near.hp < near.maxHp, `폭탄 슬라임: 옆에 있으면 -${stay.lost}, 피하면 -${away.lost}, 먼저 물리치면 다른 슬라임만 다침`]);
+      // 퉤퉤: 멈춰서 쏘고, 맞으면 다친다
+      reset(); const sp = g.spawnEnemy('spit', p2.x + 180, p2.y); run(6);
+      const d = Math.hypot(sp.x - p2.x, sp.y - p2.y);
+      out.push([p2.hp < 1000 && (1000 - p2.hp) % D.ENEMIES.spit.shot === 0 && d > 100, `퉤퉤 슬라임: 거리 ${Math.round(d)}에서 쏘아 -${1000 - p2.hp}`]);
+      reset(); g.spits.forEach((s) => s.img.destroy()); g.spits = [];
+      // 숫자 합치기와 무기별 피해
+      g.texts.forEach((t) => t.obj.setVisible(false)); g.texts = []; const rnd = Math.random; Math.random = () => 0.5;
+      const e = g.spawnEnemy('berry', p2.x + 200, p2.y); e.hp = 30; g.dmg = {}; g.dmgMul = 1;
+      g.hitEnemy(e, 10, 0, 0, 0, true, 'star'); g.hitEnemy(e, 10, 0, 0, 0, true, 'heart'); const shown = g.texts.map((t) => t.obj.text);
+      g.hitEnemy(e, 50, 0, 0, 0, true, 'star'); Math.random = rnd;
+      out.push([shown.length === 1 && shown[0] === '20', `피해 숫자: 연달아 맞으면 하나로 합침 (${shown.join(',')})`]);
+      out.push([g.dmg.star === 20 && g.dmg.heart === 10, `무기별 피해: 남은 체력까지만 셈 (별 ${g.dmg.star}, 하트 ${g.dmg.heart})`]);
+      // 보스 등장: 공중에서 떨어져 주인공 위쪽에 착지, 그 자리에 가만히 있으면 안 맞음. 곡이 바뀐다
+      reset(); g.spawnBoss(D.BOSSES[2]); g.bossEnter(g.boss); const b = g.boss, air = b.air; g.hitEnemy = g.hitEnemy; run(1.4);
+      out.push([air && !b.air && p2.hp === 1000 && Math.hypot(b.x - p2.x, b.y - p2.y) > 120, '보스 등장: 하늘에서 떨어지고, 가만히 있어도 착지에 안 맞음']);
+      g.over = false; g.scene.resume(); await new Promise((r) => setTimeout(r, 300)); const m1 = Sound.moodNow; p2.hp = 1000;
+      g.killEnemy(g.boss); const slow = g.slowMo > 0; await new Promise((r) => setTimeout(r, 300)); const m2 = Sound.moodNow;
+      out.push([m1 === 'king' && m2 === 'play' && slow && g.seen.boss3 === 1, `보스 음악: ${m1} → 물리치면 ${m2}, 잠깐 느리게`]);
+      g.scene.pause(); g.scene.stop('LevelUp');
+      const sky = (t) => { g.t = t; g.updateCamera(); return g.sky.visible ? g.sky.fillColor : 0xffffff; };
+      const s1 = sky(30), s2 = sky(150), s3 = sky(280);
+      out.push([s1 === 0xffffff && s2 === 0xffd9b5 && s3 !== s2 && g.flies[0].visible, '하늘빛: 낮 → 노을 → 밤(반딧불)']);
+      const at = () => [...g.decos].map(([k, im]) => [k, im.x, im.y, im.texture.key].join()).sort().join('|'), d0 = at(); p2.x += 2000; g.updateCamera(); const d1 = at(); p2.x -= 2000; g.updateCamera();
+      out.push([d0 === at() && d0 !== d1 && g.decos.size > 0, `땅 장식: 돌아오면 그대로 (${g.decos.size}개)`]);
+      return out;
+    });
+    results.push(...nw);
+
+    // 20) 도감과 업적: 한 번만 주고, 옛 버전이 저장한 서버 진행을 받아와도 지워지지 않음
+    const da = await p.evaluate(async () => {
+      const { Prog } = await import('/src/prog.js'), { ACHS, DEX } = await import('/src/data.js'), keep = JSON.parse(JSON.stringify(Prog.d));
+      Prog.replace({}); const run = { time: 60, kills: 40, level: 31, bosses: 1, won: false, mode: 'normal', seen: { mint: 30, boss1: 1, evo_star: 1, zzz: 5 } };
+      const a = Prog.finishRun(run), b = Prog.finishRun(run), want = ACHS.filter((x) => ['first', 'boss1', 'evo1', 'lv30'].includes(x.id)).reduce((n, x) => n + x.coins, 0);
+      const r = { a: a.achCoins, want, b: b.achs.length, sum: Prog.d.coins === a.coins + b.coins + a.achCoins, mint: Prog.d.dex.mint, junk: 'zzz' in Prog.d.dex, n: DEX.length, tex: DEX.every((x) => window.__game.textures.exists(x.tex)) };
+      Prog.take({ coins: 5, earned: 99999, dex: { mint: 10, grape: 4 } });
+      r.merged = Prog.d.coins === 5 && Prog.d.dex.mint === 60 && Prog.d.dex.grape === 4 && Prog.d.ach.length === 4;
+      Prog.replace(keep); return r;
+    });
+    results.push([da.a === da.want && da.b === 0 && da.sum && da.mint === 60 && !da.junk && da.tex, `업적: 모이 +${da.a}을 한 번만 줌, 도감 ${da.n}칸 그림 있음`]);
+    results.push([da.merged, '도감·업적: 서버 진행을 받아와도 합쳐서 남김']);
 
     const fails = results.filter(([ok]) => !ok);
     results.forEach(([ok, msg]) => { if (!ok || process.env.VERBOSE) console.log((ok ? 'PASS ' : 'FAIL ') + msg); });

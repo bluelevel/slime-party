@@ -33,14 +33,14 @@ function tone(type, f0, f1, dur, vol, delay = 0, bus = sfxBus) {
   o.start(t); o.stop(t + dur + 0.02);
 }
 
-function noise(dur, freq, vol, delay = 0, type = 'lowpass') {
+function noise(dur, freq, vol, delay = 0, type = 'lowpass', bus = sfxBus) {
   const t = ctx.currentTime + delay;
   const s = ctx.createBufferSource(); s.buffer = noiseBuf;
   const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
   const g = ctx.createGain();
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(sfxBus);
+  s.connect(f); f.connect(g); g.connect(bus);
   s.start(t); s.stop(t + dur + 0.02);
 }
 
@@ -66,6 +66,7 @@ const SFX = {
   jump: () => tone('sine', 200, 600, 0.35, 0.12),
   thud: () => { tone('sine', 110, 32, 0.45, 0.45); noise(0.3, 500, 0.35); },
   bossdown: () => { noise(0.6, 1200, 0.3); [0, 4, 7, 12, 7, 12, 16, 19].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.18, 0.13, 0.1 + i * 0.08)); },
+  roar: () => { tone('sawtooth', 90, 55, 0.7, 0.16); tone('square', 180, 70, 0.5, 0.06, 0.05); noise(0.5, 400, 0.3); },
   heal: () => [7, 12, 16].forEach((s, i) => tone('sine', hz(s), hz(s), 0.14, 0.12, i * 0.06)),
   click: () => tone('sine', 700, 950, 0.05, 0.12),
   clear: () => [0, 4, 7, 12, 9, 12, 16, 19, 24].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.25, 0.14, i * 0.11)),
@@ -73,19 +74,36 @@ const SFX = {
 };
 const GAP = { hit: 40, pop: 35, shoot: 60, gem: 30, boom: 80 };
 
-// 배경음: C - Am - F - G 진행에 통통 튀는 멜로디를 얹은 짧은 반복곡
-const BPM = 116, STEP = 60 / BPM / 2;
-const CHORDS = [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2]];
-const MEL = [7, -1, 9, 7, 4, -1, 2, 4, 4, -1, 0, 2, 4, 2, 0, -1, 0, -1, 4, 0, 5, 4, 2, 0, 2, -1, 4, 7, 9, 7, 4, -1];
-let musicOn = false, musicTimer = null, nextNote = 0, step = 0;
+// 배경음: 분위기(mood)마다 곡이 다르다. chords는 마디마다 화음, mel은 8분음표 멜로디(-99 쉼)
+const _ = -99;
+const SONGS = {
+  // 평소: 통통 튀는 C - Am - F - G, 두 번째 절은 Am - F - C - G
+  play: { bpm: 116, drum: 0.5, bass: 'triangle', lead: 'triangle',
+    chords: [[0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2], [0, 4, 7], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0], [0, 4, 7], [-5, -1, 2], [-3, 0, 4], [-7, -3, 0], [-5, -1, 2], [0, 4, 7]],
+    mel: [7, _, 9, 7, 4, _, 2, 4, 4, _, 0, 2, 4, 2, 0, _, 0, _, 4, 0, 5, 4, 2, 0, 2, _, 4, 7, 9, 7, 4, _,
+      7, _, 9, 7, 4, _, 2, 4, 4, _, 0, 2, 4, 2, 0, _, 0, _, 4, 0, 5, 4, 2, 0, 2, 4, 7, _, 7, _, _, _,
+      12, _, 9, _, 7, 9, 4, _, 9, _, 5, _, 4, 5, 0, _, 7, 4, 7, 12, _, 9, 7, 4, 2, _, 4, 2, 7, _, _, _,
+      12, _, 9, _, 7, 9, 4, _, 9, 7, 5, 4, 5, _, 0, _, 2, 4, 7, 2, 4, 7, 11, _, 12, _, 7, _, 12, _, _, _] },
+  // 보스: 빠르고 둥둥거리는 Am - F - G - Em
+  boss: { bpm: 144, drum: 1, bass: 'sawtooth', lead: 'square', drive: true,
+    chords: [[-3, 0, 4], [-7, -3, 0], [-5, -1, 2], [-8, -5, -1]],
+    mel: [9, _, 9, 12, _, 9, 7, 9, 5, _, 5, 9, _, 5, 4, 5, 7, _, 7, 11, _, 7, 5, 7, 4, _, 8, _, 11, _, 8, 4] },
+};
+SONGS.king = { ...SONGS.boss, bpm: 158, up: 2 };   // 슬라임 킹: 더 빠르고 높게
+let musicOn = false, musicTimer = null, nextNote = 0, step = 0, mood = 'play';
 
 function schedule() {
+  const S = SONGS[mood], STEP = 60 / S.bpm / 2, up = S.up || 0, note = (type, n, len, v, d) => tone(type, hz(n + up), hz(n + up), STEP * len, v, d, musicBus);
   while (nextNote < ctx.currentTime + 0.25) {
-    const bar = Math.floor(step / 8) % 4, ch = CHORDS[bar], i = step % 8, d = nextNote - ctx.currentTime;
-    if (i === 0 || i === 4) tone('triangle', hz(ch[0] - 24), hz(ch[0] - 24), STEP * 1.8, 0.5, d, musicBus);
-    if (i === 2 || i === 6) ch.forEach((s) => tone('sine', hz(s - 12), hz(s - 12), STEP * 0.9, 0.12, d, musicBus));
-    const m = MEL[step % 32];
-    if (m !== -1) tone('triangle', hz(m), hz(m), STEP * 0.9, 0.22, d, musicBus);
+    const i = step % 8, ch = S.chords[Math.floor(step / 8) % S.chords.length], d = Math.max(0, nextNote - ctx.currentTime);
+    if (S.drive) note(S.bass, ch[0] - 24 + (i % 2 ? 12 : 0), 0.8, 0.2, d);
+    else if (i === 0 || i === 4) note(S.bass, ch[0] - 24, 1.8, 0.5, d);
+    if (i === 2 || i === 6) ch.forEach((s) => note('sine', s - 12, 0.9, 0.12, d));
+    // 북: 쿵(0·4)·칙(2·6)
+    if (i === 0 || i === 4) tone('sine', 120, 45, 0.13, 0.5 * S.drum, d, musicBus);
+    if (i === 2 || i === 6) noise(0.05, 5000, 0.22 * S.drum, d, 'highpass', musicBus);
+    const m = S.mel[step % S.mel.length];
+    if (m !== _) note(S.lead, m, 0.9, S.lead === 'square' ? 0.1 : 0.22, d);
     nextNote += STEP; step++;
   }
 }
@@ -111,6 +129,7 @@ export const Sound = {
   },
   music(on) {
     musicOn = on;
+    mood = 'play'; step = 0;
     if (!ctx) return;
     clearInterval(musicTimer); musicTimer = null;
     if (on) {
@@ -118,6 +137,9 @@ export const Sound = {
       musicTimer = setInterval(() => { if (ctx.state === 'running' && vol.music) schedule(); else nextNote = ctx.currentTime + 0.1; }, 90);
     }
   },
+  // 곡 바꾸기: 'play' | 'boss' | 'king' (첫 박부터)
+  mood(m) { if (m !== mood && SONGS[m]) { mood = m; step = 0; } },
+  get moodNow() { return mood; },
   suspend() { if (ctx) ctx.suspend().catch(() => {}); },
   resume() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
   get musicOn() { return musicOn; },

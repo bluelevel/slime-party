@@ -1,5 +1,5 @@
-// 삐약이 둥지: 황금 모이로 영구 강화를 사고, 함께할 친구를 고른다
-import { UPGRADES, CHARS, upgradeText } from '../data.js';
+// 삐약이 둥지: 황금 모이로 영구 강화를 사고, 함께할 친구를 고르고, 도감과 업적을 본다
+import { UPGRADES, CHARS, DEX, ACHS, upgradeText } from '../data.js';
 import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
@@ -29,7 +29,8 @@ export class Nest extends Phaser.Scene {
     this.coinT = txt(this, 0, 0, '', 22, INK, { ox: 0 });
 
     // 탭
-    this.tab = data && data.tab === 'chars' ? 'chars' : 'upg';
+    this.tab = (data && data.tab) || 'upg';
+    this.pick = null; this.page = 0;
     this.tabs = this.add.container(0, 0);
     this.body = this.add.container(0, 0);
     button(this, px, top + ph - 36, pw - 150, 46, '닫기', 0xff8fab, () => this.scene.stop(), 21, () => Sound.play('click'));
@@ -54,9 +55,9 @@ export class Nest extends Phaser.Scene {
 
     // 탭
     this.tabs.removeAll(true);
-    const tw = (pw - 48) / 2, ty = top + 128;
-    [['upg', '강화'], ['chars', '친구들']].forEach(([id, label], i) => {
-      const x = left + 24 + i * tw, on = this.tab === id;
+    const tw = (pw - 32) / 4, ty = top + 128;
+    [['upg', '강화'], ['chars', '친구들'], ['dex', '도감'], ['ach', '업적']].forEach(([id, label], i) => {
+      const x = left + 16 + i * tw, on = this.tab === id;
       const tg = this.add.graphics();
       tg.fillStyle(on ? 0xffc94d : 0xf1e4d2, 1); tg.fillRoundedRect(x + 3, ty - 20, tw - 6, 40, 20);
       tg.lineStyle(on ? 3 : 2, INKX, on ? 1 : 0.35); tg.strokeRoundedRect(x + 3, ty - 20, tw - 6, 40, 20);
@@ -69,7 +70,66 @@ export class Nest extends Phaser.Scene {
     (this.loops || []).forEach((t) => t.remove());
     this.loops = [];
     this.body.removeAll(true);
-    if (this.tab === 'upg') this.drawUpgrades(); else this.drawChars();
+    ({ upg: this.drawUpgrades, chars: this.drawChars, dex: this.drawDex, ach: this.drawAchs })[this.tab].call(this);
+  }
+
+  // 도감: 만난 것만 보이고, 누르면 아래에 설명
+  drawDex() {
+    const { top, ph, left, pw } = this.L, dex = Prog.d.dex;
+    const cols = 4, rows = Math.ceil(DEX.length / cols), y0 = top + 158, infoH = 62;
+    const cw = (pw - 28) / cols, rh = Math.min(104, (ph - 158 - 70 - infoH) / rows);
+    const g = this.add.graphics();
+    this.body.add(g);
+    DEX.forEach((x, i) => {
+      const cx = left + 14 + (i % cols + 0.5) * cw, cy = y0 + (Math.floor(i / cols) + 0.5) * rh, n = dex[x.id] || 0, sel = this.pick === x.id;
+      g.fillStyle(sel ? 0xfff0c9 : n ? 0xffffff : 0xf1e4d2, 1); g.fillRoundedRect(cx - cw / 2 + 3, cy - rh / 2 + 3, cw - 6, rh - 6, 14);
+      g.lineStyle(sel ? 3 : 2, sel ? 0xe8a33d : INKX, sel ? 1 : 0.35); g.strokeRoundedRect(cx - cw / 2 + 3, cy - rh / 2 + 3, cw - 6, rh - 6, 14);
+      const img = this.add.image(cx, cy - rh * 0.1, x.tex);
+      img.setScale(Math.min(TS * 1.25, (rh - 42) / img.height, (cw - 20) / img.width));
+      if (!n) img.setTintFill(0xb5a59c).setAlpha(0.6);
+      const t = txt(this, cx, cy + rh / 2 - 15, n ? (x.evo ? (n > 1 ? `${n}번` : '진화!') : `${n}마리`) : '???', 14, n ? INK : '#9a827c');
+      const z = this.add.zone(cx, cy, cw, rh).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => { this.pick = x.id; Sound.play('click'); this.draw(); });
+      this.body.add([img, t, z]);
+    });
+    const x = DEX.find((d) => d.id === this.pick), iy = y0 + rows * rh + infoH / 2, met = x && dex[x.id];
+    const got = DEX.filter((d) => dex[d.id]).length;
+    this.body.add([
+      txt(this, left + pw / 2, iy - 13, x ? (met || x.evo ? x.name : '아직 못 만났어요') : `${DEX.length}개 중 ${got}개 모았어요`, 20, INK),
+      txt(this, left + pw / 2, iy + 13, x ? (met || x.evo ? x.desc : '더 오래 버티면 만날 수 있어요') : '칸을 누르면 설명이 나와요', 16, '#7a625c'),
+    ]);
+  }
+
+  // 업적: 여섯 개씩 두 쪽
+  drawAchs() {
+    const { top, ph, left, pw } = this.L, d = Prog.d, per = 6, pages = Math.ceil(ACHS.length / per);
+    const y0 = top + 158, rh = Math.min(76, (ph - 158 - 70 - 46) / per);
+    const g = this.add.graphics();
+    this.body.add(g);
+    ACHS.slice(this.page * per, this.page * per + per).forEach((a, i) => {
+      const y = y0 + i * rh, done = d.ach.includes(a.id), now = done ? a.goal : Math.min(a.goal, a.now(d));
+      g.fillStyle(done ? 0xfff0c9 : 0xffffff, 1); g.fillRoundedRect(left + 14, y + 3, pw - 28, rh - 6, 16);
+      g.lineStyle(2, done ? 0xe8a33d : INKX, done ? 1 : 0.35); g.strokeRoundedRect(left + 14, y + 3, pw - 28, rh - 6, 16);
+      const parts = [
+        this.add.image(left + 42, y + rh / 2, 'star2').setScale(TS * 1.05),
+        txt(this, left + 68, y + rh * 0.32, a.name, 18, INK, { ox: 0 }),
+        txt(this, left + 68, y + rh * 0.68, a.desc, 14, '#7a625c', { ox: 0 }),
+      ];
+      if (!done) parts[0].setTintFill(0xd9cbbd);
+      if (done) parts.push(txt(this, left + pw - 30, y + rh / 2, '달성!', 18, '#e8a33d', { ox: 1 }));
+      else {
+        const ct = txt(this, left + pw - 30, y + rh * (a.goal > 1 ? 0.32 : 0.5), '+' + a.coins, 17, '#e8a33d', { ox: 1 });
+        parts.push(ct, this.add.image(ct.x - ct.width - 12, ct.y, 'seed').setScale(TS * 0.75));
+        if (a.goal > 1) parts.push(txt(this, left + pw - 30, y + rh * 0.68, `${now.toLocaleString('ko-KR')}/${a.goal.toLocaleString('ko-KR')}`, 14, '#9a827c', { ox: 1 }));
+      }
+      this.body.add(parts);
+    });
+    const y = y0 + per * rh + 22, px = left + pw / 2;
+    this.body.add(txt(this, px, y, `${this.page + 1} / ${pages}   달성 ${d.ach.length}개`, 17, '#7a625c'));
+    [[-1, '이전'], [1, '다음']].forEach(([s, label]) => {
+      if (this.page + s < 0 || this.page + s >= pages) return;
+      this.body.add(button(this, px + s * (pw / 2 - 58), y, 84, 36, label, 0x8ecbff, () => { this.page += s; this.draw(); }, 17, () => Sound.play('click')));
+    });
   }
 
   drawUpgrades() {
@@ -86,8 +146,8 @@ export class Nest extends Phaser.Scene {
       const name = txt(this, left + 70, y - rh * 0.2, u.name, 19, INK, { ox: 0 });
       // 단계 표시: 동그라미
       for (let k = 0; k < u.max; k++) {
-        g.fillStyle(k < lv ? 0xffc94d : 0xeee2d3, 1); g.fillCircle(left + 78 + name.width + k * 13, y - rh * 0.2, 5);
-        g.lineStyle(1.5, INKX, 0.7); g.strokeCircle(left + 78 + name.width + k * 13, y - rh * 0.2, 5);
+        g.fillStyle(k < lv ? 0xffc94d : 0xeee2d3, 1); g.fillCircle(left + 84 + name.width + k * 13, y - rh * 0.2, 5);
+        g.lineStyle(1.5, INKX, 0.7); g.strokeCircle(left + 84 + name.width + k * 13, y - rh * 0.2, 5);
       }
       const desc = txt(this, left + 70, y + rh * 0.2, upgradeText(id), 14, '#7a625c', { ox: 0, wrap: pw - 200 });
       const parts = [g, ic, name, desc];

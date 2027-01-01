@@ -4,6 +4,7 @@ import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
 import { Update } from '../update.js';
+import { BIG } from '../art.js';
 import { CHARS, TUNE } from '../data.js';
 import { RunSave } from '../run.js';
 import { Account } from '../account.js';
@@ -20,10 +21,10 @@ export class Title extends Phaser.Scene {
     for (let x = 0; x < w + 256; x += 256) for (let y = 0; y < h + 256; y += 256) this.tiles.push(this.add.image(x, y, 'ground').setOrigin(0).setScale(TS));
 
     // 떠다니는 슬라임들
-    const kinds = ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry'];
+    const kinds = ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry', 'slime_twin', 'slime_bomb', 'slime_spit'];
     for (let i = 0; i < 12; i++) {
       const x = Math.random() * w, y = h * 0.45 + Math.random() * h * 0.5;
-      const s = this.add.image(x, y, kinds[i % 4]).setScale(TS * (0.9 + Math.random() * 0.5)).setDepth(y);
+      const s = this.add.image(x, y, kinds[i % kinds.length]).setScale(TS * (0.9 + Math.random() * 0.5)).setDepth(y);
       this.tweens.add({ targets: s, y: y - 8, scaleY: s.scaleY * 0.9, yoyo: true, repeat: -1, duration: 420 + Math.random() * 300, ease: 'Sine.easeInOut', delay: Math.random() * 400 });
       this.tweens.add({ targets: s, x: x + (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random() * 50), yoyo: true, repeat: -1, duration: 2600 + Math.random() * 2000, ease: 'Sine.easeInOut' });
     }
@@ -38,9 +39,9 @@ export class Title extends Phaser.Scene {
     // 글자와 시작 버튼 사이에 들어가는 만큼만 크게 (작은 폰에서 글자를 가리지 않게)
     const by = h - SAFE.bottom - 205;
     const gapT = cy + 162, gapB = by - 46, size = Math.min(2.6, (gapB - gapT - 14) / 54);
-    const chick = this.add.image(w / 2, Phaser.Math.Clamp(h * 0.5, gapT + 14 + size * 27, gapB - size * 27), ch.tex).setScale(TS * size).setDepth(h);
-    this.tweens.add({ targets: chick, y: chick.y - 14, scaleY: TS * size * 1.06, yoyo: true, repeat: -1, duration: 520, ease: 'Sine.easeInOut' });
-    this.time.addEvent({ delay: 2600, loop: true, callback: () => { chick.setTexture(ch.tex + '_blink'); this.time.delayedCall(130, () => chick.setTexture(ch.tex)); } });
+    const chick = this.add.image(w / 2, Phaser.Math.Clamp(h * 0.5, gapT + 14 + size * 27, gapB - size * 27), ch.tex + '_big').setScale(TS * size / BIG).setDepth(h);
+    this.tweens.add({ targets: chick, y: chick.y - 14, scaleY: TS * size / BIG * 1.06, yoyo: true, repeat: -1, duration: 520, ease: 'Sine.easeInOut' });
+    this.time.addEvent({ delay: 2600, loop: true, callback: () => { chick.setTexture(ch.tex + '_big_blink'); this.time.delayedCall(130, () => chick.setTexture(ch.tex + '_big')); } });
 
     // 하던 판이 있으면 이어서 하기. 너무 오래됐거나 이미 끝난 판이면 모이만 받는다
     let settled = null;
@@ -62,7 +63,7 @@ export class Title extends Phaser.Scene {
       this.drawMode(w, by + 66);
     } else {
       const rec = d.plays ? `최고 기록  ${fmtTime(d.bestTime)}  ${d.bestKills}마리` : '누르고 끌어서 움직이고, 공격은 자동!';
-      txt(this, w / 2, by + 66, rec, 18, '#7a625c').setDepth(h + 10);
+      txt(this, w / 2, by + 66, rec, 18, '#7a625c', { stroke: '#fffaf0', st: 5 }).setDepth(h + 10);
     }
 
     settled = settled || this.toast; this.toast = null;

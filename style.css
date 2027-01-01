@@ -14,3 +14,18 @@ html, body {
 }
 #game { position: fixed; inset: 0; }
 #game canvas { display: block; touch-action: none; }
+/* 불러오는 중: 통통 튀는 슬라임. 게임이 뜨면 boot.js가 걷는다 */
+#loading {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: #fdf1dc; color: #4a3530; font: 20px Jua, sans-serif; transition: opacity .25s; pointer-events: none;
+}
+#loading.done { opacity: 0; }
+#loading p { margin: 0; }
+#loading i {
+  position: relative; width: 76px; height: 60px; box-sizing: border-box; border: 4px solid #4a3530; background: #9ee6c4;
+  border-radius: 50% 50% 38% 38% / 66% 66% 34% 34%; transform-origin: 50% 100%; animation: hop .5s ease-in-out infinite alternate;
+}
+#loading i::before, #loading i::after { content: ''; position: absolute; top: 24px; width: 8px; height: 9px; border-radius: 50%; background: #4a3530; }
+#loading i::before { left: 17px; }
+#loading i::after { right: 17px; }
+@keyframes hop { from { transform: scale(1.1, .86); } to { transform: translateY(-16px) scale(.95, 1.06); } }

@@ -22,6 +22,10 @@ export const ENEMIES = {
   grape: { tex: 'slime_grape', r: 10, hp: 6,   speed: 82, dmg: 6,  xp: 1, color: 0xc9b6ff },
   peach: { tex: 'slime_peach', r: 17, hp: 32,  speed: 42, dmg: 12, xp: 3, color: 0xffbf8a },
   berry: { tex: 'slime_berry', r: 22, hp: 95,  speed: 38, dmg: 16, xp: 6, color: 0xff9aa2 },
+  twin:  { tex: 'slime_twin',  r: 15, hp: 22,  speed: 48, dmg: 9,  xp: 2, color: 0x8fd3f4, split: 2 },                 // 물리치면 아기 둘로 쪼개진다
+  baby:  { tex: 'slime_baby',  r: 9,  hp: 7,   speed: 78, dmg: 6,  xp: 1, color: 0x8fd3f4, child: true },              // 쌍둥이에서만 나온다 (도감에는 안 셈)
+  bomb:  { tex: 'slime_bomb',  r: 14, hp: 20,  speed: 62, dmg: 8,  xp: 2, color: 0xff8a75, fuse: 0.9, boom: 22, area: 74, hurt: 26 },   // 가까이 오면 fuse초 뒤 펑. boom: 내가 입는 피해, hurt: 다른 슬라임이 입는 피해
+  spit:  { tex: 'slime_spit',  r: 15, hp: 26,  speed: 46, dmg: 8,  xp: 3, color: 0xb7dd6b, range: 215, every: 3, shot: 10, shotSpeed: 125, cap: 7 },   // 떨어져서 천천히 침방울을 쏜다. cap: 동시에 있을 수 있는 수
 };
 
 export const BOSSES = [
@@ -40,6 +44,9 @@ export function spawnWeights(t) {
     ['grape', t > 40 ? 6 : 0],
     ['peach', t > 100 ? 3 + t / 120 : 0],
     ['berry', t > 300 ? 2 + t / 200 : 0],
+    ['twin', t > 130 ? 2 : 0],
+    ['bomb', t > 220 ? 1.2 : 0],
+    ['spit', t > 290 ? 0.8 : 0],
   ];
 }
 export const spawnRate = (t) => Math.min(1.2 + t * PACE / 30, 16); // 초당 등장 수
@@ -103,7 +110,7 @@ export const PASSIVES = {
   power:   { name: '힘센 날개',   icon: 'ic_power',   desc: '모든 공격 +10%' },
   clock:   { name: '재빠른 손',   icon: 'ic_clock',   desc: '공격 간격 -8%' },
   clover:  { name: '네잎클로버',  icon: 'ic_clover',  desc: '경험치 +12%' },
-  honey:   { name: '꿀단지',      icon: 'ic_honey',   desc: '체력이 조금씩 차올라요' },
+  honey:   { name: '꿀단지',      icon: 'ic_honey',   desc: '1초마다 체력 0.5씩 회복' },
 };
 
 export function weaponStats(id, lv) {
@@ -122,8 +129,8 @@ export const UPGRADES = {
   speed:  { name: '날쌘 다리',   icon: 'ic_boots',   max: 5, base: 15,  per: 0.04, desc: '이동 속도 +{v}%' },
   magnet: { name: '큰 주머니',   icon: 'ic_magnet',  max: 3, base: 15,  per: 0.1,  desc: '사탕 끌어오는 범위 +{v}%' },
   xp:     { name: '똑똑한 머리', icon: 'ic_clover',  max: 5, base: 20,  per: 0.05, desc: '경험치 +{v}%' },
-  reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 30,  per: 1,    desc: '레벨 업 카드를 한 판에 {v}번 더 다시 뽑아요' },
-  revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 100, per: 1,    desc: '한 판에 한 번, 쓰러져도 다시 일어나요' },
+  reroll: { name: '다시 뽑기',   icon: 'ic_reroll',  max: 3, base: 30,  per: 1,    desc: '판마다 카드 다시 뽑기 +{v}번' },
+  revive: { name: '한 번 더!',   icon: 'ic_revive',  max: 1, base: 100, per: 1,    desc: '한 판에 한 번 다시 일어나요' },
 };
 export const upgradeCost = (id, lv) => Math.max(5, Math.round(UPGRADES[id].base * Math.pow(lv + 1, 1.5) * TUNE.upgrade_cost_mult / 5) * 5);
 export const upgradeText = (id) => {
@@ -147,3 +154,34 @@ export function coinReward(run) {
   const base = Math.floor(run.time / 10) + Math.floor(run.kills / 20) + 20 * (run.bosses || 0) + (run.king ? KING_COINS : 0) + (run.won ? 50 : 0);
   return Math.round(base * (run.mode === 'hard' ? HARD.coin : 1) * TUNE.coin_mult);
 }
+
+// ---------- 도감과 업적 ----------
+// 도감 칸: 슬라임 7종 + 보스 3종 + 진화 4종. Prog.d.dex에 물리친 수·진화한 수를 센다 (진화는 evo_<무기>)
+export const DEX = [
+  ['mint', '민트 슬라임', '느긋하게 걸어와요'],
+  ['grape', '포도 슬라임', '작지만 아주 빨라요'],
+  ['peach', '복숭아 슬라임', '크고 단단해요'],
+  ['berry', '딸기 슬라임', '가끔 회복 딸기를 떨어뜨려요'],
+  ['twin', '쌍둥이 슬라임', '물리치면 아기 둘로 쪼개져요'],
+  ['bomb', '폭탄 슬라임', '가까이 오면 펑! 다른 슬라임도 다쳐요'],
+  ['spit', '퉤퉤 슬라임', '멀리서 침방울을 쏘아요'],
+  ...BOSSES.map((b) => [b.tex, b.name, b.king ? '4분 15초에 나오는 마지막 보스' : `${Math.floor(b.at / 60)}분${b.at % 60 ? ` ${b.at % 60}초` : ''}에 나오는 보스`]),
+  ...Object.keys(EVOS).map((id) => ['evo_' + id, EVOS[id].name, `${WEAPONS[id].name} 5레벨 + ${PASSIVES[EVOS[id].need].name}`]),
+].map(([id, name, desc]) => ({ id, name, desc, evo: id.startsWith('evo_'), tex: id.startsWith('evo_') ? EVOS[id.slice(4)].icon : ENEMIES[id] ? ENEMIES[id].tex : id }));
+const dexCount = (d, evo) => DEX.filter((x) => x.evo === evo && d.dex[x.id]).length;
+
+// 업적: now(진행, 이번 판) → 지금까지 한 만큼, goal에 닿으면 황금 모이 coins개를 한 번 준다
+export const ACHS = [
+  { id: 'first',  name: '첫 걸음',         desc: '한 판 해 보기',               goal: 1,     coins: 10,  now: (d) => d.stats.plays },
+  { id: 'boss1',  name: '대왕 사냥꾼',     desc: '보스 물리치기',               goal: 1,     coins: 20,  now: (d) => d.stats.bosses },
+  { id: 'evo1',   name: '첫 진화',         desc: '무기를 진화시키기',           goal: 1,     coins: 30,  now: (d) => dexCount(d, true) },
+  { id: 'kill1k', name: '슬라임 청소부',   desc: '모두 합쳐 1000마리',          goal: 1000,  coins: 30,  now: (d) => d.stats.kills },
+  { id: 'clear1', name: '5분의 기적',      desc: '5분 버티기',                  goal: 1,     coins: 50,  now: (d) => d.stats.clears },
+  { id: 'lv30',   name: '왕관을 쓴 새',    desc: '한 판에서 30레벨 되기',       goal: 30,    coins: 50,  now: (d, r) => (r ? r.level : 0) },
+  { id: 'king',   name: '킹을 이긴 새',    desc: '슬라임 킹 물리치기',          goal: 1,     coins: 60,  now: (d) => d.dex.boss3 || 0 },
+  { id: 'dex',    name: '슬라임 박사',     desc: '도감의 슬라임 모두 만나기',   goal: 10,    coins: 80,  now: (d) => dexCount(d, false) },
+  { id: 'evo4',   name: '진화 박사',       desc: '네 가지 진화 모두 해 보기',   goal: 4,     coins: 100, now: (d) => dexCount(d, true) },
+  { id: 'clear10', name: '버티기 달인',    desc: '5분 버티기 10번',             goal: 10,    coins: 100, now: (d) => d.stats.clears },
+  { id: 'kill10k', name: '슬라임 전문가',  desc: '모두 합쳐 10000마리',         goal: 10000, coins: 120, now: (d) => d.stats.kills },
+  { id: 'hard1',  name: '진짜 강한 새',    desc: '어려움에서 5분 버티기',       goal: 1,     coins: 150, now: (d, r) => (r && r.won && r.mode === 'hard' ? 1 : 0) },
+];

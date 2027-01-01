@@ -210,12 +210,14 @@ export const Net = {
       if (!this.mine() || this.user.uid !== uid) return;
       // 서버가 더 진행됨 → 받아오기. 받은 합계가 같으면 더 쓴 쪽(남은 모이가 적은 쪽)이 나중 것이다
       const ce = cloud ? cloud.earned || 0 : 0;
-      if (cloud && (ce > Prog.d.earned || (ce === Prog.d.earned && (cloud.coins || 0) < Prog.d.coins))) { Prog.replace(cloud); this.emit(); }
-      else if (!cloud || Prog.d.earned > (cloud.earned || 0) || JSON.stringify(this.progDoc()) !== JSON.stringify(this.progDoc(cloud))) await this.saveProgress();
+      if (cloud && (ce > Prog.d.earned || (ce === Prog.d.earned && (cloud.coins || 0) < Prog.d.coins))) {
+        Prog.take(cloud); this.emit();
+        if (JSON.stringify(this.progDoc()) !== JSON.stringify(this.progDoc(cloud))) await this.saveProgress();
+      } else if (!cloud || Prog.d.earned > (cloud.earned || 0) || JSON.stringify(this.progDoc()) !== JSON.stringify(this.progDoc(cloud))) await this.saveProgress();
     } catch (e) { console.warn('진행을 맞추지 못했어요', e); }
   },
   progDoc(p = Prog.d) {
-    const d = { coins: p.coins, earned: p.earned, upg: { ...p.upg }, chars: [...p.chars], char: p.char, hard: !!p.hard, mode: p.mode, stats: { ...p.stats } };
+    const d = { coins: p.coins, earned: p.earned, upg: { ...p.upg }, chars: [...p.chars], char: p.char, hard: !!p.hard, mode: p.mode, stats: { ...p.stats }, dex: { ...p.dex }, ach: [...(p.ach || [])] };
     return d;
   },
   async saveProgress() {

@@ -25,11 +25,11 @@ export class Hud extends Phaser.Scene {
     this.killT = txt(this, 0, 0, '', 20, INK, { ox: 1 });
     this.killIc = this.add.image(0, 0, 'ic_kill').setScale(TS * 0.7);
     this.bannerT = txt(this, 0, 0, '', 18, '#ffffff', { stroke: INK, st: 4 });
-    this.bossT = txt(this, 0, 0, '', 16, INK);
+    this.bossT = txt(this, 0, 0, '', 17, INK, { stroke: '#fffaf0', st: 5 });
     this.icons = this.add.container(0, 0);
     this.iconSig = '';
     this.joyG = this.add.graphics();
-    this.hintT2 = txt(this, 0, 0, '화면을 누른 채 끌어서 움직여요\n공격은 자동이에요!', 18, INK, { ls: 4 });
+    this.hintT2 = txt(this, 0, 0, '화면을 누른 채 끌어서 움직여요\n공격은 자동이에요!', 18, INK, { ls: 4, stroke: '#fffaf0', st: 5 });
     this.pauseBtn = this.add.container(0, 0);
     const pg = this.add.graphics();
     pg.fillStyle(0xffffff, 1); pg.fillCircle(0, 0, 21); pg.lineStyle(3, INKX, 1); pg.strokeCircle(0, 0, 21);
@@ -79,6 +79,22 @@ export class Hud extends Phaser.Scene {
   onUp(ptr) { if (ptr.id === this.joyId) this.releaseJoy(); }
 
   releaseJoy() { this.joyId = null; this.joy = { x: 0, y: 0 }; }
+
+  // 보스 등장: 가운데 띠에 이름이 쿵 하고 박힌다
+  bossIntro(def) {
+    const { w, h } = viewSize(this), y = h * 0.3;
+    const c = this.add.container(w / 2, y), g = this.add.graphics();
+    g.fillStyle(0x2b1d1a, 0.6); g.fillRect(-w / 2, -48, w, 96);
+    g.fillStyle(def.color, 1); g.fillRect(-w / 2, -52, w, 5); g.fillRect(-w / 2, 47, w, 5);
+    const size = Math.min(50, (w - 30) / def.name.length * 1.12);
+    const t = txt(this, 0, 10, def.name, size, '#' + def.color.toString(16).padStart(6, '0'), { stroke: INK, st: 9 });
+    const s = txt(this, 0, -30, def.king ? '마지막 보스!' : '보스 등장!', 19, '#ffffff', { stroke: INK, st: 5 });
+    c.add([g, t, s]);
+    c.setScale(1, 0); t.setScale(2.4).setAlpha(0);
+    this.tweens.add({ targets: c, scaleY: 1, duration: 160 });
+    this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 260, delay: 140, ease: 'Quad.easeIn' });
+    this.tweens.add({ targets: c, scaleY: 0, duration: 180, delay: 1700, onComplete: () => c.destroy() });
+  }
 
   flashHurt() { this.hurtT = 0.35; }
 

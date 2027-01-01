@@ -1,13 +1,14 @@
 // 영구 진행: 황금 모이, 강화 단계, 해금한 친구들, 어려움 모드, 누적 기록.
 // 기기에는 save.data.prog 로, 로그인하면 Firebase users/{uid} 에도 저장한다 (net.js가 동기화).
 import { save } from './ui.js';
-import { UPGRADES, CHARS, upgradeCost, coinReward } from './data.js';
+import { UPGRADES, CHARS, DEX, ACHS, upgradeCost, coinReward } from './data.js';
 
 const fresh = () => ({
   coins: 0, earned: 0,                       // earned: 지금까지 받은 모이 합계 (어느 저장이 더 진행됐는지 비교할 때 씀)
   upg: {}, chars: ['chick'], char: 'chick',
   hard: false, mode: 'normal',
   stats: { plays: 0, kills: 0, bosses: 0, clears: 0 },
+  dex: {}, ach: [],                          // 도감(물리친 수·진화한 수), 받은 업적
 });
 
 // 저장된 값을 믿을 수 있는 모양으로 다듬는다 (오래된 저장, 서버에서 온 값 모두)
@@ -22,6 +23,8 @@ function clean(p) {
   d.hard = !!p.hard;
   d.mode = d.hard && p.mode === 'hard' ? 'hard' : 'normal';
   for (const k in d.stats) d.stats[k] = int(p.stats && p.stats[k]);
+  for (const x of DEX) { const n = int(p.dex && p.dex[x.id]); if (n) d.dex[x.id] = n; }
+  if (Array.isArray(p.ach)) d.ach = ACHS.map((a) => a.id).filter((id) => p.ach.includes(id));
   return d;
 }
 
@@ -31,6 +34,13 @@ export const Prog = {
 
   load() { save.data.prog = clean(save.data.prog); },
   replace(p) { save.data.prog = clean(p); save.write(); },
+  // 서버 진행을 받아오되 도감·업적은 양쪽을 합친다 (옛 버전이 저장한 진행에는 없어서 지워지지 않게)
+  take(p) {
+    const old = this.d, d = clean(p);
+    for (const k in old.dex) d.dex[k] = Math.max(d.dex[k] || 0, old.dex[k]);
+    d.ach = ACHS.map((a) => a.id).filter((id) => d.ach.includes(id) || old.ach.includes(id));
+    save.data.prog = d; save.write();
+  },
   commit() { save.write(); if (this.onSave) this.onSave(); },
 
   lv(id) { return this.d.upg[id] || 0; },
@@ -66,7 +76,12 @@ export const Prog = {
       }
     }
     if (run.won && !d.hard) { d.hard = true; unlocked.push('어려움 모드가 열렸어요!'); }
+    for (const x of DEX) { const n = Math.floor((run.seen && run.seen[x.id]) || 0); if (n) d.dex[x.id] = (d.dex[x.id] || 0) + n; }
+    const achs = ACHS.filter((a) => !d.ach.includes(a.id) && a.now(d, run) >= a.goal);
+    const achCoins = achs.reduce((n, a) => n + a.coins, 0);
+    achs.forEach((a) => d.ach.push(a.id));
+    d.coins += achCoins; d.earned += achCoins;
     this.commit();
-    return { coins, unlocked };
+    return { coins, unlocked, achs: achs.map((a) => a.name), achCoins };
   },
 };
