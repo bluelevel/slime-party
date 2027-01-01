@@ -3,7 +3,7 @@
 import { save } from './ui.js';
 import { Prog } from './prog.js';
 
-const EMPTY = { prog: null, bestRun: null, bestRunHard: null, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, run: null };
+const EMPTY = { prog: null, bestRun: null, bestRunHard: null, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, run: null, rankQ: null };
 
 export const Account = {
   rev: 0,   // 사람이 바뀔 때마다 1 오른다 (화면이 다시 그릴지 판단)

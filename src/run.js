@@ -41,7 +41,8 @@ export function commitRun(run) {
   d.bestKills = Math.max(d.bestKills, run.kills);
   d.bestLevel = Math.max(d.bestLevel, run.level);
   d.plays++; if (run.won) d.clears++;
-  // 순위표용 최고 판은 모드마다 따로. 그 판을 할 때의 강화 단계도 같이 남긴다
+  Net.queueRun(run, Prog.power());   // 순위표에는 매 판이 올라간다 (로그인 전·오프라인이면 모아 뒀다가)
+  // 기기의 최고 판은 모드마다 따로. 그 판을 할 때의 강화 단계도 같이 남긴다
   const key = run.mode === 'hard' ? 'bestRunHard' : 'bestRun';
   const best = { time: run.time, kills: run.kills, level: run.level, won: run.won, power: Prog.power() };
   if (!d[key] || scoreOf(best) > scoreOf(d[key])) { d[key] = best; out.newBest = true; }

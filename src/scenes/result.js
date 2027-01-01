@@ -102,7 +102,7 @@ export class Result extends Phaser.Scene {
     this.uploading = !!r.upload;
     this.newBest = r.newBest;
     this.mode = r.mode || 'normal';
-    if (r.upload) r.upload.then(() => { this.uploading = false; this.netText(); });
+    if (r.upload) r.upload.then((n) => { this.uploading = false; this.failed = n === null && !!Net.user; this.netText(); });
     this.off = Net.onChange(() => this.netText());
     this.events.once('shutdown', () => this.off());
     this.netText();
@@ -123,7 +123,8 @@ export class Result extends Phaser.Scene {
     if (Net.state === 'error') s = '';
     else if (!Net.user) s = Net.state === 'ready' ? '로그인하면 순위표에 기록이 올라가요' : '';
     else if (this.uploading) s = '순위표에 올리는 중…';
-    else if (Net.myRank[this.mode]) s = `${this.mode === 'hard' ? '어려움 ' : ''}순위표 ${Net.myRank[this.mode]}위` + (this.newBest ? '  내 최고 기록!' : '');
+    else if (this.failed) s = '기록은 모아 뒀다가 다음에 올릴게요';
+    else if (Net.runRank[this.mode]) s = `이번 판 ${this.mode === 'hard' ? '어려움 ' : ''}순위표 ${Net.runRank[this.mode]}위` + (this.newBest ? '  내 최고 기록!' : '');
     this.net.setText(s);
   }
 

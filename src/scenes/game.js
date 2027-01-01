@@ -906,7 +906,7 @@ export class Game extends Phaser.Scene {
     this.dropGem(e.x, e.y, e.xp);
     if (e.type === 'gold') this.goldGot(e);
     if (e.lead) { this.dropItem(e.x, e.y, this.randItem()); this.ring(e.x, e.y, 80, 0xff8fab, 0.4); this.fxSpark.explode(16, e.x, e.y); } else if (this.itemCd <= 0 && Math.random() < ITEM_RATE) { this.itemCd = ITEM_GAP; this.dropItem(e.x, e.y, this.randItem()); }
-    if (Math.random() < (e.type === 'berry' ? 0.05 : 0.005)) this.dropItem(e.x + 8, e.y);
+    if (Math.random() < (e.type === 'berry' ? 0.05 : 0.0025)) this.dropItem(e.x + 8, e.y);
     if (d.split) for (let i = 0; i < d.split; i++) { const s = i % 2 ? 1 : -1, b = this.spawnEnemy('baby', e.x + s * 10, e.y); b.kbx = s * 190; }
     if (e.type === 'bomb') this.bombBlast(e);
   }
@@ -1037,8 +1037,10 @@ export class Game extends Phaser.Scene {
       const r = this.ws.cloud, c = st.cloud;
       r.cd -= dt;
       if (r.cd <= 0) {
-        const cand = this.nearest(40, 340);
-        for (let i = 0; i < c.count && cand.length; i++) { const e = cand.splice(Math.floor(Math.random() * cand.length), 1)[0]; this.lightning(e.x, e.y, c); }
+        const cand = this.nearest(40, 340), boss = cand.find((x) => x.boss);   // 보스가 가까이 있으면 번개 절반은 보스에게
+        for (let i = 0; i < c.count && cand.length; i++) {
+          const e = (i % 2 === 0 && boss) || cand.splice(Math.floor(Math.random() * cand.length), 1)[0]; this.lightning(e.x, e.y, c);
+        }
         r.cd = cand.length || r.cd < 0 ? c.cd * this.cdMul : 0.2;
       }
     }

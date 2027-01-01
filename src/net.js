@@ -1,6 +1,6 @@
 // Firebase(구글 로그인 + Firestore): 순위표와 영구 진행 저장. 게임은 이게 없어도, 오프라인이어도 그대로 돌아간다.
 // SDK는 vendor/firebase 에 같이 배포하고, 게임이 뜬 뒤 뒤늦게 불러온다.
-// - 순위표: 모드마다 컬렉션 하나(scores, scores_hard), 사람마다 문서 하나에 최고 판만. 점수 = 버틴 초 × 100000 + 처치 수
+// - 순위표: 모드마다 컬렉션 하나(scores, scores_hard), 판마다 문서 하나(<uid>_<판 번호>. 19 버전까지는 사람마다 하나, 이름이 uid). 점수 = 버틴 초 × 100000 + 처치 수
 // - 오류 보고(errors)·판 기록(runs): report.js가 모아 두면 addDoc으로 보낸다 (쓰기만, 읽기는 콘솔에서)
 // - 진행: users/{uid} 에 황금 모이·강화·친구들. 기기와 서버 중 earned(받은 모이 합계)가 큰 쪽을 따른다
 import { save } from './ui.js';
@@ -23,6 +23,7 @@ const V = '../vendor/firebase/';
 export const COL = { normal: 'scores', hard: 'scores_hard' };
 const BEST = { normal: 'bestRun', hard: 'bestRunHard' };
 export const scoreOf = (run) => Math.floor(Math.min(run.time, CLEAR_TIME)) * 100000 + Math.min(run.kills, 99999);
+const QMAX = 50;   // 못 올리고 모아 둘 수 있는 판 수
 const shortName = (s) => [...String(s || '').trim()].slice(0, 10).join('') || '삐약이';
 const int = (v, max) => Math.max(0, Math.min(max, Math.floor(+v || 0)));
 
@@ -53,7 +54,8 @@ function fakeBackend() {
 export const Net = {
   state: 'off',          // off → loading → ready | error
   user: null,            // { uid, name }
-  myRank: {},            // 모드별로 마지막으로 알게 된 내 순위
+  myRank: {}, myBest: {},        // 모드별 내 최고 기록과 그 순위
+  runRank: {}, lastSent: {},     // 모드별로 마지막에 올린 판과 그 순위
   fake: null,
 
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -111,9 +113,9 @@ export const Net = {
     } catch (e) { console.warn('Remote Config를 받지 못했어요', e); }
   },
 
-  // 로그인(또는 앱을 다시 열었을 때): 진행을 맞추고 두 모드의 최고 판을 올린다
+  // 로그인(또는 앱을 다시 열었을 때): 진행을 맞추고 모아 둔 판을 올린다
   async onLogin() {
-    this.myRank = {};
+    this.myRank = {}; this.myBest = {}; this.runRank = {}; this.lastSent = {};
     this.emit();
     if (!this.user) return;
     if (!await this.claim(this.user.uid)) return;
@@ -161,38 +163,69 @@ export const Net = {
     if (this.fake) await this.fake.signOut();
     else if (auth) await A.signOut(auth);
     if (save.data.owner) Account.switchTo('');
-    this.user = null; this.myRank = {};
+    this.user = null; this.myRank = {}; this.myBest = {}; this.runRank = {}; this.lastSent = {};
     this.emit();
   },
 
   // ---------- 순위표 ----------
-  // 이 기기의 그 모드 최고 판을 올린다. 서버에 더 좋은 기록이 있으면 이름·강화만 맞춘다. 실패하면 다음에 다시
-  async upload(mode = 'normal') {
-    const run = save.data[BEST[mode]];
-    if (!this.mine() || !run || !(run.time > 0)) return null;
-    const uid = this.user.uid, col = COL[mode], score = scoreOf(run);
-    const sentKey = uid + ':' + mode, sent = save.data.sent || {};
-    try {
-      if (sent[sentKey] !== score) {
-        const cur = await this.getDoc(col, uid);
-        const mine = {
-          time: Math.round(Math.min(run.time, CLEAR_TIME) * 10) / 10, kills: int(run.kills, 99999),
-          level: Math.max(1, int(run.level, 999)), won: !!run.won, power: int(run.power, 50),
-        };
-        const best = cur && cur.score >= scoreOf(mine) ? { time: cur.time, kills: cur.kills, level: cur.level, won: cur.won, power: int(cur.power, 50) } : mine;
-        if (!cur || scoreOf(best) > cur.score || cur.name !== this.user.name || cur.power === undefined) {
-          await this.setDoc(col, uid, { name: this.user.name, ...best, score: scoreOf(best) });
-        }
-        save.data.sent = { ...sent, [sentKey]: score }; save.write();
+  // 매 판이 기록 하나: 끝난 판을 save.data.rankQ에 모아 두고, 로그인돼 있으면 하나씩 올린다.
+  // 문서 이름은 <uid>_<판 번호>. 번호를 먼저 정해 두므로 같은 판을 다시 보내도 두 번 생기지 않는다
+  rankQ() {
+    const d = save.data;
+    if (!d.rankQ) {
+      d.rankQ = [];
+      // 19 버전까지: 최고 판만 올렸다. 아직 안 올린 최고 판이 있으면 넣어 준다
+      const sent = d.sent || {};
+      for (const mode in BEST) {
+        const b = d[BEST[mode]];
+        if (b && b.time > 0 && !Object.keys(sent).some((k) => k.endsWith(':' + mode) && sent[k] === scoreOf(b))) this.queueRun({ ...b, mode }, b.power);
       }
-      const cur = await this.getDoc(col, uid);
-      this.myRank = { ...this.myRank, [mode]: (await this.countAbove(col, cur ? cur.score : score)) + 1 };
-      this.emit();
-      return this.myRank[mode];
-    } catch (e) {
-      console.warn('기록을 올리지 못했어요', e);
-      return null;
     }
+    return d.rankQ;
+  },
+  queueRun(run, power) {
+    if (!(run.time > 0)) return;
+    const q = this.rankQ();
+    q.push({
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0'), mode: run.mode === 'hard' ? 'hard' : 'normal',
+      time: Math.round(Math.min(run.time, CLEAR_TIME) * 10) / 10, kills: int(run.kills, 99999),
+      level: Math.max(1, int(run.level, 999)), won: !!run.won, power: int(power, 50),
+    });
+    while (q.length > QMAX) q.splice(q.indexOf(q.reduce((a, b) => (scoreOf(b) < scoreOf(a) ? b : a))), 1);   // 너무 쌓이면 낮은 기록부터 뺀다
+    save.write();
+  },
+  isMine(id) { return !!this.user && (id === this.user.uid || id.startsWith(this.user.uid + '_')); },
+
+  // 모아 둔 판을 모두 올리고 순위를 알아낸다. 겹쳐 불러도 차례로 한다. 실패한 판은 남겨 두고 다음에 다시
+  upload(mode = 'normal') {
+    this.upT = (this.upT || Promise.resolve()).then(() => this.sendRuns(mode)).catch((e) => { console.warn('기록을 올리지 못했어요', e); return null; });
+    return this.upT;
+  },
+  async sendRuns(mode) {
+    if (!this.mine()) return null;
+    const uid = this.user.uid, q = this.rankQ();
+    let err = null;
+    for (const r of [...q]) {
+      const { id, mode: m, ...d } = r;
+      try { await this.setDoc(COL[m], uid + '_' + id, { name: this.user.name, ...d, score: scoreOf(d) }); } catch (e) { err = e; continue; }
+      if (q.includes(r)) q.splice(q.indexOf(r), 1);
+      save.write();
+      if (!this.user || this.user.uid !== uid) return null;   // 올리는 사이 로그아웃
+      this.lastSent = { ...this.lastSent, [m]: { id, score: scoreOf(d) } };
+    }
+    if (err) console.warn('못 올린 기록이 있어요', err);
+    // 내 최고 기록의 순위 (옛 버전이 올린 문서 포함)와 이번 판 순위
+    const old = await this.getDoc(COL[mode], uid), b = save.data[BEST[mode]];
+    const best = b && (!old || scoreOf(b) >= old.score) ? { ...b, name: this.user.name, score: scoreOf(b) } : old;
+    if (!this.user || this.user.uid !== uid) return null;
+    if (best) {
+      this.myBest = { ...this.myBest, [mode]: best };
+      this.myRank = { ...this.myRank, [mode]: (await this.countAbove(COL[mode], best.score)) + 1 };
+    }
+    const last = this.lastSent[mode];
+    if (last) this.runRank = { ...this.runRank, [mode]: last.score === (best && best.score) ? this.myRank[mode] : (await this.countAbove(COL[mode], last.score)) + 1 };
+    this.emit();
+    return err ? null : this.runRank[mode] || null;
   },
 
   async top(n = 10, mode = 'normal') {

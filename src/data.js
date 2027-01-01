@@ -56,7 +56,7 @@ export const BOSSES = [
 
 // 슬라임 떼가 주인공을 빙 둘러싸고 몰려오는 시각(초)과 종류
 export const SWARMS = [45, 135, 225, 315, 405, 495];
-export const swarmType = (t) => (t > 450 ? 'berry' : t > 200 ? 'peach' : t > 100 ? 'grape' : 'mint');
+export const swarmType = (t) => (t > 450 ? 'twin' : t > 200 ? 'peach' : t > 100 ? 'grape' : 'mint');
 
 // 시간(초)에 따라 세지는 값
 export function spawnWeights(t) {
@@ -68,7 +68,7 @@ export function spawnWeights(t) {
     ['bomb', t > 150 ? 1.5 : 0],
     ['spit', t > 205 ? 1 : 0],
     ['ghost', t > 130 ? 1.6 : 0],
-    ['berry', t > 240 ? 1 + t / 200 : 0],
+    ['berry', t > 240 ? 0.6 + t / 800 : 0],
   ];
 }
 export const spawnRate = (t) => Math.min(1.3 + t / 23, 16);        // 초당 등장 수
@@ -82,17 +82,17 @@ export const WEAPONS = {
   star: {
     name: '별 던지기', icon: 'ic_star',
     desc: ['가장 가까운 슬라임에게 별을 던져요', '별이 더 아파요', '별을 2개씩 던져요', '더 빨리 던져요', '별이 더 아파요', '별을 3개씩 던져요', '2마리까지 꿰뚫어요', '더 빨리, 더 아프게 던져요', '별을 4개씩 던져요', '별 5개, 3마리까지 꿰뚫어요'],
-    stats: [{ dmg: 12, cd: 0.85, count: 1, pierce: 1, speed: 380 }, { dmg: 16 }, { count: 2 }, { cd: 0.74 }, { dmg: 21 }, { count: 3 }, { pierce: 2 }, { cd: 0.64, dmg: 27 }, { count: 4 }, { count: 5, pierce: 3, dmg: 31 }],
+    stats: [{ dmg: 12, cd: 0.85, count: 1, pierce: 1, speed: 380 }, { dmg: 16 }, { count: 2 }, { cd: 0.74 }, { dmg: 21 }, { count: 3 }, { pierce: 2 }, { cd: 0.64, dmg: 31 }, { count: 4 }, { count: 5, pierce: 3, dmg: 36 }],
   },
   heart: {
     name: '하트 빙글빙글', icon: 'ic_heart',
     desc: ['하트가 내 주위를 돌며 지켜줘요', '하트가 더 아파요', '하트가 3개가 돼요', '더 넓고 빠르게 돌아요', '하트가 더 아파요', '하트가 4개가 돼요', '하트가 더 아파요', '더 넓고 빠르게 돌아요', '하트가 5개가 돼요', '하트 6개, 더 아파요'],
-    stats: [{ n: 2, dmg: 8, r: 62, spd: 2.8 }, { dmg: 12 }, { n: 3 }, { r: 74, spd: 3.1 }, { dmg: 17 }, { n: 4 }, { dmg: 23 }, { r: 86, spd: 3.5 }, { n: 5 }, { n: 6, dmg: 30 }],
+    stats: [{ n: 2, dmg: 9, r: 62, spd: 2.8 }, { dmg: 15 }, { n: 3 }, { r: 74, spd: 3.1 }, { dmg: 25 }, { n: 4 }, { dmg: 38 }, { r: 86, spd: 3.5 }, { n: 5 }, { n: 6, dmg: 56 }],
   },
   bubble: {
     name: '비눗방울 방패', icon: 'ic_bubble',
     desc: ['가까이 온 슬라임을 계속 아프게, 느리게 해요', '방울이 커져요', '더 아파요', '슬라임이 더 느리게 걸어요', '방울이 더 커져요', '더 아파요', '더 자주 터져요', '방울이 더 커져요', '훨씬 느리게 만들어요', '훨씬 아프고 자주 터져요'],
-    stats: [{ r: 64, dmg: 8, cd: 0.55, slow: 0.2 }, { r: 72 }, { dmg: 12 }, { slow: 0.3 }, { r: 82 }, { dmg: 17 }, { cd: 0.47 }, { r: 94 }, { slow: 0.4 }, { dmg: 25, cd: 0.4 }],
+    stats: [{ r: 68, dmg: 8, cd: 0.55, slow: 0.2 }, { r: 78 }, { dmg: 12 }, { slow: 0.3 }, { r: 90 }, { dmg: 18 }, { cd: 0.47 }, { r: 104 }, { slow: 0.4 }, { dmg: 27, cd: 0.4 }],
   },
   rocket: {
     name: '팡팡 폭죽', icon: 'ic_rocket',
@@ -107,7 +107,7 @@ export const WEAPONS = {
   petal: {
     name: '꽃잎 부메랑', icon: 'ic_petal',
     desc: ['꽃잎이 날아갔다 돌아오며 모두 스쳐요', '꽃잎이 더 아파요', '더 멀리 날아가요', '꽃잎 2개씩', '꽃잎이 더 아파요', '더 자주 날려요', '꽃잎 3개씩', '꽃잎이 커져요', '꽃잎이 더 아파요', '꽃잎 4개, 더 아파요'],
-    stats: [{ dmg: 15, cd: 2.1, count: 1, range: 150, area: 13 }, { dmg: 20 }, { range: 190 }, { count: 2 }, { dmg: 27 }, { cd: 1.7 }, { count: 3 }, { area: 18 }, { dmg: 36 }, { count: 4, dmg: 45 }],
+    stats: [{ dmg: 15, cd: 2.1, count: 1, range: 150, area: 13 }, { dmg: 20 }, { range: 190 }, { count: 2 }, { dmg: 27 }, { cd: 1.7 }, { count: 3 }, { area: 18 }, { dmg: 36 }, { count: 4, dmg: 40 }],
   },
 };
 // 한 판에 가질 수 있는 수. 꽉 차면 가진 것만 카드에 나온다 (진화 짝은 예외)
@@ -127,15 +127,15 @@ export const EVOS = {
   star:   { need: 'clock',   name: '별똥별',      icon: 'ic_star2',   desc: '별똥별 7개가 슬라임을 4마리씩 꿰뚫어요',
     stats: { count: 7, pierce: 4, dmg: 40, cd: 0.6, speed: 460 } },
   heart:  { need: 'honey',   name: '하트 회오리', icon: 'ic_heart2',  desc: '큰 하트 12개가 두 겹으로 엇갈려 돌아요',
-    stats: { n: 5, n2: 7, r: 78, r2: 130, dmg: 46, spd: 3.7 } },
+    stats: { n: 5, n2: 7, r: 78, r2: 130, dmg: 105, spd: 3.7 } },
   bubble: { need: 'feather', name: '무지개 방울', icon: 'ic_bubble2', desc: '훨씬 커지고, 3초마다 슬라임을 밀어내요',
-    stats: { r: 114, dmg: 42, slow: 0.5, wave: 3, waveDmg: 70 } },
+    stats: { r: 124, dmg: 42, slow: 0.5, wave: 3, waveDmg: 70 } },
   rocket: { need: 'power',   name: '불꽃놀이',    icon: 'ic_rocket2', desc: '폭죽 5발, 터진 자리에서 작은 불꽃이 3번 더 펑!',
     stats: { count: 5, dmg: 66, area: 78, bursts: 3, burstDmg: 30, burstArea: 48 } },
   cloud:  { need: 'magnet',  name: '천둥 잔치',   icon: 'ic_cloud2',  desc: '번개 7개, 맞은 자리에서 3마리에게 더 튀어요',
     stats: { count: 7, dmg: 68, chain: 3, chainDmg: 34 } },
   petal:  { need: 'boots',   name: '꽃보라',      icon: 'ic_petal2',  desc: '커다란 꽃잎 8개가 사방으로 퍼졌다 돌아와요',
-    stats: { count: 8, dmg: 56, area: 24, range: 215 } },
+    stats: { count: 8, dmg: 47, area: 24, range: 215 } },
 };
 // 이 능력과 짝인 무기 (없으면 undefined)
 export const evoPair = (passive) => Object.keys(EVOS).find((id) => EVOS[id].need === passive);

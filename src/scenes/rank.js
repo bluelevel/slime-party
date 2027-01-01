@@ -1,10 +1,10 @@
-// 순위표: 친구들 기록 상위 10명. 구글 로그인하면 내 기록이 올라간다
+// 순위표: 모든 판 가운데 상위 50개를 10개씩. 구글 로그인하면 내 판이 매번 올라간다
 import { INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime } from '../ui.js';
 import { Sound } from '../audio.js';
 import { CLEAR_TIME } from '../data.js';
-import { Net, COL } from '../net.js';
+import { Net } from '../net.js';
 
-const ROWS = 10;
+const ROWS = 10, PAGES = 5;
 const MEDAL = [0xffd84a, 0xd6dde6, 0xf0b27a];
 
 export class Rank extends Phaser.Scene {
@@ -30,6 +30,7 @@ export class Rank extends Phaser.Scene {
     this.foot = this.add.container(0, 0);
     button(this, px, top + ph - 38, pw - 140, 46, '닫기', 0xff8fab, () => this.scene.stop(), 21, () => Sound.play('click'));
 
+    this.page = 0; this.pager = this.add.container(0, 0);
     this.rows = null; this.err = false; this.loading = false;
     this.off = Net.onChange(() => { this.drawFoot(); this.fetchRows(); });
     this.events.once('shutdown', () => this.off());
@@ -38,7 +39,7 @@ export class Rank extends Phaser.Scene {
   }
 
   drawTabs() {
-    const { px, top } = this.L, bw = 120, y = top + 108;
+    const { px, top, pw } = this.L, bw = Math.min(120, (pw - 124) / 2), y = top + 108;
     this.tabs.removeAll(true);
     [['normal', '보통'], ['hard', '어려움']].forEach(([m, label], i) => {
       const on = this.mode === m, x = px + (i ? bw / 2 + 4 : -bw / 2 - 4);
@@ -49,7 +50,7 @@ export class Rank extends Phaser.Scene {
       const z = this.add.zone(x, y, bw, 40).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         if (this.mode === m) return;
-        this.mode = m; Sound.play('click');
+        this.mode = m; this.page = 0; Sound.play('click');
         this.rows = null; this.drawTabs(); this.drawList(); this.fetchRows(true);
       });
       this.tabs.add([g, t, z]);
@@ -62,37 +63,53 @@ export class Rank extends Phaser.Scene {
     this.loading = true;
     const mode = this.mode, ticket = (this.ticket = (this.ticket || 0) + 1);
     let rows = null, err = false;
-    try { rows = await Net.top(ROWS, mode); } catch (e) { err = true; }
+    try { rows = await Net.top(ROWS * PAGES, mode); } catch (e) { err = true; }
     if (ticket !== this.ticket) return;          // 그 사이 탭을 바꿨으면 버린다
     this.loading = false;
     this.rows = rows; this.err = err;
     if (this.sys.isActive()) this.drawList();
   }
 
+  // 탭 양옆의 앞쪽·뒤쪽 화살표
+  drawPager() {
+    const { px, pw, top } = this.L, y = top + 108, n = this.rows && !this.err ? Math.ceil(this.rows.length / ROWS) : 0;
+    this.pager.removeAll(true);
+    if (n < 2) return;
+    for (const d of [-1, 1]) {
+      const to = this.page + d, on = to >= 0 && to < n, x = px + d * (pw / 2 - 34), g = this.add.graphics();
+      g.fillStyle(on ? 0xffc94d : 0xf1e4d2, 1); g.fillCircle(x, y, 17); g.lineStyle(on ? 3 : 2, INKX, on ? 1 : 0.3); g.strokeCircle(x, y, 17);
+      g.fillStyle(INKX, on ? 1 : 0.3); g.fillTriangle(x + d * 8, y, x - d * 4, y - 8, x - d * 4, y + 8);
+      this.pager.add(g);
+      if (on) this.pager.add(this.add.zone(x, y, 48, 46).setInteractive({ useHandCursor: true }).on('pointerup', () => { this.page = to; Sound.play('click'); this.drawList(); }));
+    }
+  }
+
   drawList() {
     const rh = this.rowH;
     this.list.removeAll(true);
+    this.page = Math.min(this.page, Math.max(0, Math.ceil((this.rows || []).length / ROWS) - 1));
+    this.drawPager();
     let m = '';
     if (Net.state === 'error' || this.err) m = '순위표를 불러오지 못했어요\n인터넷 연결을 확인해 주세요';
     else if (!this.rows) m = '불러오는 중…';
     else if (!this.rows.length) m = '아직 아무 기록이 없어요\n첫 번째 주인공이 되어 봐요!';
     this.msg.setText(m);
     if (m) return;
-    const me = Net.user && Net.user.uid;
     let meShown = false;
-    this.rows.forEach((r, i) => {
+    const first = this.page * ROWS, rows = this.rows.slice(first, first + ROWS);
+    rows.forEach((r, i) => {
       const y = this.listY + i * rh + rh / 2;
-      const isMe = r.uid === me;
+      const isMe = Net.isMine(r.uid);
       if (isMe) meShown = true;
-      this.row(y, i + 1, r, isMe);
+      this.row(y, first + i + 1, r, isMe);
     });
-    const myRank = Net.myRank[this.mode];
-    if (me && !meShown && myRank) {
-      const y = this.listY + this.rows.length * rh + rh / 2 + 6;
+    // 이 쪽에 내 기록이 없으면 내 최고 기록을 아래에 보여 준다
+    const myRank = Net.myRank[this.mode], best = Net.myBest[this.mode];
+    if (Net.user && !meShown && myRank && best) {
+      const y = this.listY + rows.length * rh + rh / 2 + 6;
       const dots = txt(this, this.L.px, y - rh / 2 + 2, '· · ·', 16, '#c9b4ad');
       this.list.add(dots);
-      const mode = this.mode;
-      Net.getDoc(COL[mode], me).then((d) => { if (d && this.sys.isActive() && this.mode === mode) this.row(y + 8, myRank, d, true); }).catch(() => {});
+      this.row(y + 8, myRank, best, true);
     }
   }
 
@@ -102,7 +119,7 @@ export class Rank extends Phaser.Scene {
     if (isMe) { g.fillStyle(0xfff0c9, 1); g.fillRoundedRect(left + 14, y - rh / 2 + 2, pw - 28, rh - 4, 12); g.lineStyle(2.5, 0xe8a33d, 1); g.strokeRoundedRect(left + 14, y - rh / 2 + 2, pw - 28, rh - 4, 12); }
     const cx = left + 38;
     if (n <= 3) { g.fillStyle(MEDAL[n - 1], 1); g.fillCircle(cx, y, 14); g.lineStyle(2.5, INKX, 1); g.strokeCircle(cx, y, 14); }
-    const parts = [g, txt(this, cx, y, String(n), n <= 3 ? 17 : 18, INK)];
+    const parts = [g, txt(this, cx, y, String(n), n <= 3 ? 17 : n < 100 ? 18 : n < 1000 ? 15 : 12, INK)];
     const kills = txt(this, left + pw - 26, y, `${r.kills}마리`, 15, '#9a827c', { ox: 1 });
     const time = txt(this, left + pw - 32 - kills.width, y, fmtTime(r.time), 20, r.time >= CLEAR_TIME ? '#e8557a' : INK, { ox: 1 });
     // 이름 + 강화 단계. 자리가 모자라면 이름을 줄인다
@@ -122,13 +139,13 @@ export class Rank extends Phaser.Scene {
     const y = top + ph - 128;
     if (Net.state === 'error') return;
     if (Net.user) {
-      const t = txt(this, px, y - 8, `${Net.user.name} 님으로 참여 중`, 18, INK);
-      const out = txt(this, px, y + 22, '로그아웃', 16, '#6b8fb8');
+      const t = txt(this, px, y + 2, `${Net.user.name} 님으로 참여 중`, 18, INK);
+      const out = txt(this, px, y + 30, '로그아웃', 16, '#6b8fb8');
       out.setInteractive({ useHandCursor: true }).on('pointerup', () => { Sound.play('click'); Net.signOut(); });
       this.foot.add([t, out]);
     } else {
       const b = button(this, px, y - 6, pw - 60, 54, 'Google로 로그인', 0x8ecbff, () => this.login(), 22, () => Sound.play('click'));
-      const t = txt(this, px, y + 34, '로그인하면 내 최고 기록이 순위표에 올라가요', 15, '#9a827c');
+      const t = txt(this, px, y + 34, '로그인하면 매 판 기록이 순위표에 올라가요', 15, '#9a827c');
       this.foot.add([b, t]);
     }
   }

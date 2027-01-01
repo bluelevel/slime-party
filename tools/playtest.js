@@ -287,20 +287,24 @@ fs.mkdirSync(out, { recursive: true });
       const { Prog } = await import('/src/prog.js');
       const D = await import('/src/data.js');
       await Net.signIn();
-      save.data.bestRun = { time: 600.7, kills: 10, level: 9, won: false, power: 3 }; save.data.sent = {};
-      const rank = await Net.upload('normal');
-      const mine = await Net.getDoc(COL.normal, Net.user.uid);
+const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'bestRun'; if (!save.data[k] || scoreOf(run) > scoreOf(save.data[k])) save.data[k] = { ...run, power }; Net.queueRun(run, power); return Net.upload(run.mode); };
+      const my = (m) => [...Net.fake.store[COL[m]].entries()].filter(([id]) => Net.isMine(id)).map(([, d]) => d);
+      save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {}; save.data.rankQ = [];
+      const rank = await end({ mode: 'normal', time: 600.7, kills: 10, level: 9, won: false }, 3), mine = my('normal')[0];
       out.push([mine && mine.score === 600 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
-      const above = (await Net.top(50, 'normal')).filter((d) => d.score > mine.score).length;
-      out.push([rank === above + 1, `순위표: 내 순위 ${rank}위 (내 위에 ${above}명)`]);
-      save.data.bestRun = { time: 120, kills: 999, level: 5, won: false, power: 9 };
-      await Net.upload('normal');
-      out.push([(await Net.getDoc(COL.normal, Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
+      const above = async (s) => (await Net.top(50, 'normal')).filter((d) => d.score > s).length;
+      out.push([rank === await above(mine.score) + 1, `순위표: 이번 판 순위 ${rank}위`]);
+      const rk2 = await end({ mode: 'normal', time: 120, kills: 999, level: 5, won: false }, 9);
+      out.push([my('normal').length === 2 && rk2 === await above(12000999) + 1 && Net.myRank.normal === rank && !save.data.rankQ.length, `순위표: 매 판 따로 기록 (둘째 판 ${rk2}위, 내 최고는 그대로 ${Net.myRank.normal}위)`]);
       out.push([mine.name.length <= 10 && mine.time <= 600 && Number.isInteger(mine.kills) && Number.isInteger(mine.level) && mine.power === 3, '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 10분 이하, 정수, 강화 단계)']);
-      save.data.bestRunHard = { time: 50, kills: 70, level: 4, won: false, power: 3 };
-      await Net.upload('hard');
-      const hardMine = await Net.getDoc(COL.hard, Net.user.uid);
-      out.push([hardMine && hardMine.score === 50 * 100000 + 70 && (await Net.getDoc(COL.normal, Net.user.uid)).score === mine.score, '순위표: 어려움 기록은 어려움 순위표에만']);
+      await end({ mode: 'hard', time: 50, kills: 70, level: 4, won: false }, 3);
+      out.push([my('hard').length === 1 && my('hard')[0].score === 50 * 100000 + 70 && my('normal').length === 2, '순위표: 어려움 기록은 어려움 순위표에만']);
+      const set0 = Net.fake.set; Net.fake.set = async () => { throw new Error('오프라인 시험'); };
+      const fail = await end({ mode: 'normal', time: 30, kills: 3, level: 2, won: false }, 0), kept = save.data.rankQ.length; Net.fake.set = set0;
+      await Promise.all([Net.upload('normal'), Net.upload('normal')]);
+      out.push([fail === null && kept === 1 && my('normal').length === 3 && !save.data.rankQ.length, '순위표: 못 올린 판은 남겨 뒀다가 한 번만 올림']);
+      save.data.rankQ = null; save.data.sent = { 'me:normal': scoreOf(save.data.bestRun) }; const q1 = Net.rankQ().length; save.data.rankQ = null; save.data.sent = {}; const q2 = Net.rankQ().length; save.data.rankQ = [];
+      out.push([q1 === 1 && q2 === 2, '순위표: 옛 버전에서 안 올린 최고 판만 이어서 올림']);
 
       // 7) 영구 강화: 설명 숫자와 실제 효과, 가격, 사기
       const base = () => ({ hp: g.p.maxHp, power: g.dmgMul, speed: g.p.speed, magnet: g.magnet, xp: g.xpMul });
@@ -389,7 +393,7 @@ fs.mkdirSync(out, { recursive: true });
       out.push([Net.fake.store.users.get('me').coins === 1777, '진행 저장: 기기에서 바뀐 것을 서버에 올림']);
       await Net.signOut();
       Prog.replace(saved);
-      save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {};
+      save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {}; save.data.rankQ = [];
       return out;
     }));
 
@@ -594,7 +598,7 @@ fs.mkdirSync(out, { recursive: true });
       save.data.bestRun = { time: 290, kills: 1500, level: 30, won: false, power: 5 };
       await as('A'); const a1 = Prog.d.coins;
       await Net.signOut(); const guest = Prog.d.coins;
-      await as('B'); const b1 = Prog.d.coins, bScore = st.scores.has('B');
+      await as('B'); await Net.upload(); const b1 = Prog.d.coins, bScore = [...st.scores.keys()].some((k) => k.startsWith('B'));
       Prog.d.coins += 7; Prog.d.earned += 7; await Net.signOut();
       await as('A'); const a2 = Prog.d.coins, aBest = save.data.bestRun && save.data.bestRun.time;
       const sv = [st.users.get('A').coins, st.users.get('B').coins];
@@ -726,6 +730,12 @@ fs.mkdirSync(out, { recursive: true });
         const s = D.weaponStats(id, 1), hits = Math.round((1e6 - e.hp) / s.dmg);
         out.push([id === 'petal' ? hits === 2 || hits === 3 : hits >= 1, `${D.WEAPONS[id].name} Lv1: 1.2초에 ${hits}번 맞음${id === 'petal' ? ' (갈 때 한 번, 올 때 한 번)' : ''}`]);
       }
+      // 무기 균형: 번개 구름은 절반을 보스에게, 딸기 슬라임은 드물게
+      { reset(); const bb = g.spawnBoss(D.BOSSES[0], true); bb.x = p2.x + 100; bb.y = p2.y; bb.hp = bb.maxHp = 1e6; for (let i = 0; i < 30; i++) { const m = g.spawnEnemy('peach', p2.x - 100 - i * 5, p2.y + 60); m.hp = 1e6; }
+        g.weapons = { cloud: 10 }; g.recalc(); g.ws.cloud.cd = 0; const hits = [], L0 = g.lightning; g.lightning = (x, y) => hits.push(Math.hypot(x - bb.x, y - bb.y) < 1); g.updateWeapons(1 / 60); g.lightning = L0; g.weapons = {}; g.recalc();
+        out.push([hits.length === 5 && hits.filter(Boolean).length === 3, `번개 구름: 5발 중 ${hits.filter(Boolean).length}발은 가까운 보스에게`]);
+        const share = (t) => { const w = D.spawnWeights(t); return w.find((x) => x[0] === 'berry')[1] / w.reduce((n, x) => n + x[1], 0); };
+        out.push([share(200) === 0 && share(300) > 0.02 && share(600) < 0.06, `딸기 슬라임은 드물게 (10분에 ${(share(600) * 100).toFixed(1)}%)`]); }
       // 슬라임 버릇
       const one2 = (type, x = 200) => { reset(); const e = g.spawnEnemy(type, p2.x + x, p2.y); return e; };
       const walk = (e, sec) => { const a = []; step(sec, () => a.push([e.x, e.y, e.hop])); return a; };
