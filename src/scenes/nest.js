@@ -82,7 +82,7 @@ export class Nest extends Phaser.Scene {
       const img = this.add.image(cx, cy - rh * 0.1, x.tex);
       img.setScale(Math.min(TS * 1.25, (rh - 42) / img.height, (cw - 20) / img.width));
       if (!n) img.setTintFill(0xb5a59c).setAlpha(0.6);
-      const t = txt(this, cx, cy + rh / 2 - 15, n ? (x.evo ? (n > 1 ? `${n}번` : '진화!') : `${n}마리`) : '???', 14, n ? INK : '#9a827c');
+      const t = txt(this, cx, cy + rh / 2 - 15, n ? (x.item ? `${n}번` : x.evo ? (n > 1 ? `${n}번` : '진화!') : `${n}마리`) : '???', 14, n ? INK : '#9a827c');
       const z = this.add.zone(cx, cy, cw, rh).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => { this.pick = x.id; Sound.play('click'); this.draw(); });
       this.body.add([img, t, z]);

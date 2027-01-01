@@ -16,28 +16,42 @@ export const TUNE = {
 export const CLEAR_TIME = 600;          // 10분 버티면 클리어
 export const CLEAR_TEXT = '10분';       // 화면 문구에 쓰는 말
 
+// 슬라임마다 버릇이 있다 (game.js의 quirk): 민트 깡충, 포도 갈지자, 복숭아 욱(체력 절반 아래면 mad초 동안 madSpeed배), 딸기 낮잠(nap초), 아기 겁쟁이, 유령 숨기
 export const ENEMIES = {
   mint:  { tex: 'slime_mint',  r: 12, hp: 8,   speed: 52, dmg: 7,  xp: 1, color: 0x9ee6c4 },
   grape: { tex: 'slime_grape', r: 10, hp: 6,   speed: 82, dmg: 6,  xp: 1, color: 0xc9b6ff },
-  peach: { tex: 'slime_peach', r: 17, hp: 32,  speed: 42, dmg: 12, xp: 3, color: 0xffbf8a },
-  berry: { tex: 'slime_berry', r: 22, hp: 95,  speed: 38, dmg: 16, xp: 6, color: 0xff9aa2 },
+  peach: { tex: 'slime_peach', r: 17, hp: 32,  speed: 38, dmg: 11, xp: 3, color: 0xffbf8a, mad: 3, madSpeed: 1.8 },
+  berry: { tex: 'slime_berry', r: 22, hp: 95,  speed: 38, dmg: 14, xp: 6, color: 0xff9aa2, nap: 2.6 },
   twin:  { tex: 'slime_twin',  r: 15, hp: 22,  speed: 48, dmg: 9,  xp: 2, color: 0x8fd3f4, split: 2 },                 // 물리치면 아기 둘로 쪼개진다
   baby:  { tex: 'slime_baby',  r: 9,  hp: 7,   speed: 78, dmg: 6,  xp: 1, color: 0x8fd3f4, child: true },              // 쌍둥이에서만 나온다 (도감에는 안 셈)
   bomb:  { tex: 'slime_bomb',  r: 14, hp: 20,  speed: 62, dmg: 8,  xp: 2, color: 0xff8a75, fuse: 0.9, boom: 22, area: 74, hurt: 26 },   // 가까이 오면 fuse초 뒤 펑. boom: 내가 입는 피해, hurt: 다른 슬라임이 입는 피해
   spit:  { tex: 'slime_spit',  r: 15, hp: 26,  speed: 46, dmg: 8,  xp: 3, color: 0xb7dd6b, range: 215, every: 3, shot: 10, shotSpeed: 125, cap: 8 },   // 떨어져서 천천히 침방울을 쏜다. cap: 동시에 있을 수 있는 수
+  ghost: { tex: 'slime_ghost', r: 15, hp: 24,  speed: 56, dmg: 9,  xp: 3, color: 0xe6e0ff, show: 2.8, hide: 1.7 },     // show초 보이고 hide초 투명해진다. 투명할 때는 때릴 수도 다칠 수도 없다
   gold:  { tex: 'slime_gold',  r: 14, hp: 45,  speed: 92, dmg: 0,  xp: 12, color: 0xffd84a, life: 16, coins: 10 },     // 보물 슬라임: 도망 다닌다. life초 안에 잡으면 황금 모이
+};
+// 대장 슬라임: 머리띠를 두른 큰 슬라임. 잡으면 아이템을 꼭 떨어뜨린다. first초에 처음, 그 뒤 every초마다
+export const LEAD = { first: 40, every: 70, size: 1.5, hp: 7, xp: 12 };
+export const leadType = (t) => (t > 200 ? 'peach' : t > 90 ? 'grape' : 'mint');
+
+// 줍는 아이템. 슬라임이 ITEM_RATE 확률로 떨어뜨린다 (한 번 나오면 ITEM_GAP초 쉼). w: 나올 비율
+export const ITEM_RATE = 0.004, ITEM_GAP = 25;
+export const ITEMS = {
+  magnet: { name: '왕자석',     tex: 'it_magnet', w: 1,   desc: '땅에 있는 사탕을 모두 빨아들여요' },
+  star:   { name: '무적 별',    tex: 'it_star',   w: 0.8, desc: '6초 동안 무적! 부딪치면 슬라임이 날아가요', time: 6, speed: 1.25, dmg: 45 },
+  bomb:   { name: '왕폭죽',     tex: 'it_bomb',   w: 1,   desc: '화면 안의 슬라임을 모두 펑!', dmg: 70 },
+  ice:    { name: '얼음 사탕',  tex: 'it_ice',    w: 1,   desc: '보스 빼고 5초 동안 꽁꽁!', time: 5 },
 };
 export const GOLD_AT = [120, 300, 480];   // 보물 슬라임이 나오는 시각(초)
 
 // 보스. moves: 쓰는 기술을 차례로 (game.js의 BOSS_MOVES), tip: 등장할 때 보여 주는 힌트, minion: 부르는 슬라임
 // split: 체력이 절반이 되면 둘로 쪼개진다. 체력이 40% 아래면 모두 화가 나서 기술을 더 자주 쓴다
 export const BOSSES = [
-  { at: 90,  name: '대왕 슬라임',      tex: 'boss1', r: 44, hp: 520,   speed: 46, dmg: 18, slam: 22, color: 0x8edfb8, moves: ['slam', 'slam', 'summon'], minion: 'mint', tip: '높이 뛰어서 쿵 떨어져요' },
-  { at: 180, name: '포도 대왕',        tex: 'boss2', r: 46, hp: 1400,  speed: 48, dmg: 18, slam: 22, color: 0xb39cff, moves: ['dash', 'dash', 'slam'], dashes: 2, minion: 'grape', tip: '빨간 길로 쌩 돌진해요' },
-  { at: 270, name: '퉤퉤 대왕',        tex: 'boss4', r: 46, hp: 2900,  speed: 40, dmg: 18, slam: 24, shot: 11, color: 0xb7dd6b, moves: ['fan', 'ring', 'spin'], keep: 210, minion: 'spit', tip: '침방울 사이로 피해요' },
-  { at: 360, name: '쌍둥이 대왕',      tex: 'boss5', r: 48, hp: 5600,  speed: 52, dmg: 22, slam: 28, color: 0x8fd3f4, moves: ['slam', 'dash', 'summon'], dashes: 2, split: true, minion: 'twin', tip: '체력이 줄면 둘로 쪼개져요' },
-  { at: 450, name: '폭탄 대왕',        tex: 'boss6', r: 48, hp: 13000, speed: 46, dmg: 24, slam: 30, shot: 15, bomb: 26, color: 0xff8a75, moves: ['rain', 'slam', 'rain', 'summon'], minion: 'bomb', tip: '동그라미 밖으로 피해요' },
-  { at: 535, name: '슬라임 킹', king: true, tex: 'boss3', r: 54, hp: 22000, speed: 54, dmg: 26, slam: 34, shot: 15, bomb: 26, color: 0xffd56b, moves: ['slam', 'fan', 'rain', 'dash', 'ring', 'summon'], dashes: 2, minion: 'peach', tip: '모든 기술을 다 써요!' },
+  { at: 90,  name: '대왕 슬라임',      tex: 'boss1', r: 44, hp: 460,   speed: 46, dmg: 18, slam: 22, color: 0x8edfb8, moves: ['slam', 'slam', 'summon'], minion: 'mint', tip: '높이 뛰어서 쿵 떨어져요' },
+  { at: 180, name: '포도 대왕',        tex: 'boss2', r: 46, hp: 1250,  speed: 48, dmg: 16, slam: 20, color: 0xb39cff, moves: ['dash', 'dash', 'slam'], dashes: 2, minion: 'grape', tip: '빨간 길로 쌩 돌진해요' },
+  { at: 270, name: '퉤퉤 대왕',        tex: 'boss4', r: 46, hp: 2500,  speed: 40, dmg: 16, slam: 22, shot: 10, color: 0xb7dd6b, moves: ['fan', 'ring', 'spin'], keep: 210, minion: 'spit', tip: '침방울 사이로 피해요' },
+  { at: 360, name: '쌍둥이 대왕',      tex: 'boss5', r: 48, hp: 4800,  speed: 50, dmg: 19, slam: 25, color: 0x8fd3f4, moves: ['slam', 'dash', 'summon'], dashes: 2, split: true, minion: 'twin', tip: '체력이 줄면 둘로 쪼개져요' },
+  { at: 450, name: '폭탄 대왕',        tex: 'boss6', r: 48, hp: 10500, speed: 46, dmg: 21, slam: 27, shot: 13, bomb: 23, color: 0xff8a75, moves: ['rain', 'slam', 'rain', 'summon'], minion: 'bomb', tip: '동그라미 밖으로 피해요' },
+  { at: 535, name: '슬라임 킹', king: true, tex: 'boss3', r: 54, hp: 16000, speed: 52, dmg: 23, slam: 30, shot: 13, bomb: 23, color: 0xffd56b, moves: ['slam', 'fan', 'rain', 'dash', 'ring', 'summon'], dashes: 2, minion: 'peach', tip: '모든 기술을 다 써요!' },
 ];
 
 // 슬라임 떼가 주인공을 빙 둘러싸고 몰려오는 시각(초)과 종류
@@ -53,13 +67,14 @@ export function spawnWeights(t) {
     ['twin', t > 100 ? 2.5 : 0],
     ['bomb', t > 150 ? 1.5 : 0],
     ['spit', t > 205 ? 1 : 0],
+    ['ghost', t > 130 ? 1.6 : 0],
     ['berry', t > 240 ? 1 + t / 200 : 0],
   ];
 }
-export const spawnRate = (t) => Math.min(1.3 + t / 21, 17);        // 초당 등장 수
-export const maxEnemies = (t) => Math.min(42 + t * 0.75, 270);     // 동시에 있을 수 있는 수
-export const hpScale = (t) => { const m = t / 60; return 1 + m * 0.24 + m * m * 0.035 + m * m * m * 0.0115; };
-export const dmgScale = (t) => 1 + Math.max(0, t / 60 - 4) * 0.1;                // 슬라임이 주는 피해
+export const spawnRate = (t) => Math.min(1.3 + t / 23, 16);        // 초당 등장 수
+export const maxEnemies = (t) => Math.min(42 + t * 0.7, 250);     // 동시에 있을 수 있는 수
+export const hpScale = (t) => { const m = t / 60; return 1 + m * 0.22 + m * m * 0.03 + m * m * m * 0.0105; };
+export const dmgScale = (t) => 1 + Math.max(0, t / 60 - 4) * 0.08;                // 슬라임이 주는 피해
 export const xpNeed = (lv) => Math.round(1.5 + lv * 1.2 + lv * lv * 0.19);
 
 // 무기: stats는 레벨별로 바뀌는 값만 적고, 앞 레벨 값을 이어받는다
@@ -181,20 +196,22 @@ export function coinReward(run) {
 }
 
 // ---------- 도감과 업적 ----------
-// 도감 칸: 슬라임 8종 + 보스 6종 + 진화 6종. Prog.d.dex에 물리친 수·진화한 수를 센다 (진화는 evo_<무기>)
+// 도감 칸: 슬라임 9종 + 보스 6종 + 아이템 4종 + 진화 6종. Prog.d.dex에 물리친 수·진화한 수를 센다 (진화는 evo_<무기>)
 export const DEX = [
-  ['mint', '민트 슬라임', '느긋하게 걸어와요'],
-  ['grape', '포도 슬라임', '작지만 아주 빨라요'],
-  ['peach', '복숭아 슬라임', '크고 단단해요'],
-  ['berry', '딸기 슬라임', '가끔 회복 딸기를 떨어뜨려요'],
-  ['twin', '쌍둥이 슬라임', '물리치면 아기 둘로 쪼개져요'],
+  ['mint', '민트 슬라임', '깡충, 쉬고, 또 깡충 뛰어와요'],
+  ['grape', '포도 슬라임', '신나서 이리저리 갈지자로 달려요'],
+  ['peach', '복숭아 슬라임', '욱하는 성격. 많이 맞으면 씩씩대며 달려와요'],
+  ['berry', '딸기 슬라임', '잠꾸러기. 자는 동안 때리면 두 배로 아파요'],
+  ['twin', '쌍둥이 슬라임', '물리치면 겁쟁이 아기 둘로 쪼개져요'],
   ['bomb', '폭탄 슬라임', '가까이 오면 펑! 다른 슬라임도 다쳐요'],
   ['spit', '퉤퉤 슬라임', '멀리서 침방울을 쏘아요'],
+  ['ghost', '유령 슬라임', '투명해지면 서로 못 건드려요'],
   ['gold', '보물 슬라임', '도망가기 전에 잡으면 황금 모이!'],
   ...BOSSES.map((b) => [b.tex, b.name, b.king ? '마지막 보스. 모든 기술을 써요' : `${Math.floor(b.at / 60)}분${b.at % 60 ? ` ${b.at % 60}초` : ''}에 나와요. ${b.tip}`]),
+  ...Object.keys(ITEMS).map((id) => ['it_' + id, ITEMS[id].name, ITEMS[id].desc]),
   ...Object.keys(EVOS).map((id) => ['evo_' + id, EVOS[id].name, `${WEAPONS[id].name} ${MAX_LV}레벨 + ${PASSIVES[EVOS[id].need].name}`]),
-].map(([id, name, desc]) => ({ id, name, desc, evo: id.startsWith('evo_'), tex: id.startsWith('evo_') ? EVOS[id.slice(4)].icon : ENEMIES[id] ? ENEMIES[id].tex : id }));
-const dexCount = (d, evo) => DEX.filter((x) => x.evo === evo && d.dex[x.id]).length;
+].map(([id, name, desc]) => ({ id, name, desc, evo: id.startsWith('evo_'), item: id.startsWith('it_'), tex: id.startsWith('evo_') ? EVOS[id.slice(4)].icon : ENEMIES[id] ? ENEMIES[id].tex : id }));
+const dexCount = (d, evo) => DEX.filter((x) => !x.item && x.evo === evo && d.dex[x.id]).length;
 
 // 업적: now(진행, 이번 판) → 지금까지 한 만큼, goal에 닿으면 황금 모이 coins개를 한 번 준다
 export const ACHS = [
@@ -205,7 +222,7 @@ export const ACHS = [
   { id: 'clear1', name: '10분의 기적',     desc: `${CLEAR_TEXT} 버티기`,                  goal: 1,     coins: 50,  now: (d) => d.stats.clears },
   { id: 'lv30',   name: '왕관을 쓴 새',    desc: '한 판에서 30레벨 되기',       goal: 30,    coins: 50,  now: (d, r) => (r ? r.level : 0) },
   { id: 'king',   name: '킹을 이긴 새',    desc: '슬라임 킹 물리치기',          goal: 1,     coins: 60,  now: (d) => d.dex.boss3 || 0 },
-  { id: 'dex',    name: '슬라임 박사',     desc: '도감의 슬라임 모두 만나기',   goal: DEX.filter((x) => !x.evo).length, coins: 80, now: (d) => dexCount(d, false) },
+  { id: 'dex',    name: '슬라임 박사',     desc: '도감의 슬라임 모두 만나기',   goal: DEX.filter((x) => !x.evo && !x.item).length, coins: 80, now: (d) => dexCount(d, false) },
   { id: 'evo4',   name: '진화 박사',       desc: '서로 다른 진화 4가지 해 보기',   goal: 4,     coins: 100, now: (d) => dexCount(d, true) },
   { id: 'clear10', name: '버티기 달인',    desc: `${CLEAR_TEXT} 버티기 10번`,             goal: 10,    coins: 100, now: (d) => d.stats.clears },
   { id: 'kill10k', name: '슬라임 전문가',  desc: '모두 합쳐 10000마리',         goal: 10000, coins: 120, now: (d) => d.stats.kills },

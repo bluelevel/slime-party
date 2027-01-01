@@ -68,6 +68,9 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
     c.moveTo(cx - ex - k, ey - k); c.lineTo(cx - ex + k * 0.6, ey); c.lineTo(cx - ex - k, ey + k);
     c.moveTo(cx + ex + k, ey - k); c.lineTo(cx + ex - k * 0.6, ey); c.lineTo(cx + ex + k, ey + k);
     c.stroke();
+  } else if (o.nap) {   // 쿨쿨 감은 눈
+    c.strokeStyle = INK; c.lineWidth = Math.max(1.8, lw * 0.8);
+    for (const q of [-1, 1]) { c.beginPath(); c.arc(cx + q * ex, ey - er * 0.3, er * 1.25, Math.PI * 0.1, Math.PI * 0.9); c.stroke(); }
   } else {
     c.fillStyle = INK;
     circle(c, cx - ex, ey, er); c.fill();
@@ -119,6 +122,26 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
     // 보물: 반짝이는 별
     c.fillStyle = '#fff'; starPath(c, cx + s * 0.62, cy - s * 0.72, s * 0.3, 0.35, 0, 4); c.fill();
     starPath(c, cx - s * 0.1, cy - s * 0.98, s * 0.2, 0.35, 0, 4); c.fill();
+  }
+  if (o.mad) {
+    // 욱: 이마에 불끈 표시
+    c.strokeStyle = '#d6334a'; c.lineWidth = 2;
+    const mx = cx + s * 0.42, my = cy - s * 0.62, k = s * 0.16;
+    c.beginPath(); c.moveTo(mx - k, my - k * 0.3); c.quadraticCurveTo(mx - k * 0.2, my - k * 0.2, mx - k * 0.3, my - k); c.moveTo(mx + k, my + k * 0.3); c.quadraticCurveTo(mx + k * 0.2, my + k * 0.2, mx + k * 0.3, my + k);
+    c.moveTo(mx + k * 0.3, my - k); c.quadraticCurveTo(mx + k * 0.2, my - k * 0.2, mx + k, my - k * 0.3); c.moveTo(mx - k * 0.3, my + k); c.quadraticCurveTo(mx - k * 0.2, my + k * 0.2, mx - k, my + k * 0.3); c.stroke();
+  }
+  if (o.ghost) {
+    // 유령: 메롱과 머리 위 고리
+    c.strokeStyle = INK; c.lineWidth = 1.6;
+    if (!o.hurt) { c.fillStyle = '#ff8fab'; c.beginPath(); c.ellipse(cx + s * 0.04, cy + s * 0.36, s * 0.1, s * 0.15, 0, 0, TAU); c.fill(); c.stroke(); }
+    c.strokeStyle = '#b9a7ff'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(cx, cy - s * 1.04, s * 0.42, s * 0.12, 0, 0, TAU); c.stroke();
+  }
+  if (o.band) {
+    // 대장: 빨간 머리띠와 매듭
+    c.fillStyle = '#ff4d6d'; c.strokeStyle = INK; c.lineWidth = lw * 0.8;
+    c.beginPath(); c.moveTo(cx + s * 0.72, cy - s * 0.5); c.lineTo(cx + s * 1.16, cy - s * 0.82); c.lineTo(cx + s * 1.08, cy - s * 0.46); c.lineTo(cx + s * 1.2, cy - s * 0.2); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(cx - s * 0.74, cy - s * 0.42); c.quadraticCurveTo(cx, cy - s * 0.72, cx + s * 0.74, cy - s * 0.42); c.lineTo(cx + s * 0.62, cy - s * 0.66); c.quadraticCurveTo(cx, cy - s * 0.98, cx - s * 0.62, cy - s * 0.66); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ffd84a'; starPath(c, cx, cy - s * 0.74, s * 0.17, 0.5, -Math.PI / 2, 5); c.fill();
   }
   if (o.leaf) {
     c.fillStyle = '#7bd88f'; c.lineWidth = 2;
@@ -302,11 +325,21 @@ export function makeArt(scene) {
     const W = s * (2.5 + (o.room || 0)) + 8;
     tex(scene, key, W, W, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
     tex(scene, key + '_hurt', W, W, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, { ...o, hurt: true }));
+    if (!key.startsWith('boss')) tex(scene, key + '_ice', W, W, (c, w, h) => {   // 꽁꽁 언 모습: 얼음색 몸에 흰 금
+      drawSlime(c, w / 2, h * 0.54, s, '#c4ecff', { ...o, hurt: false });
+      c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.beginPath(); c.moveTo(w / 2 + s * 0.3, h * 0.54 - s * 0.6); c.lineTo(w / 2 + s * 0.48, h * 0.54 - s * 0.38); c.lineTo(w / 2 + s * 0.36, h * 0.54 - s * 0.2); c.moveTo(w / 2 - s * 0.7, h * 0.54 + s * 0.45); c.lineTo(w / 2 - s * 0.45, h * 0.54 + s * 0.3); c.stroke();
+    });
   };
   sl('slime_mint', 12, '#9ee6c4');
   sl('slime_grape', 10, '#c9b6ff');
   sl('slime_peach', 17, '#ffbf8a', { angry: true });
   sl('slime_berry', 22, '#ff9aa2', { angry: true, leaf: true, lw: 3 });
+  sl('slime_peach_mad', 17, '#ff8f70', { angry: true, mad: true });
+  sl('slime_berry_nap', 22, '#ff9aa2', { nap: true, leaf: true, lw: 3 });
+  sl('slime_ghost', 15, '#eeeaff', { ghost: true });
+  sl('lead_mint', 18, '#9ee6c4', { angry: true, band: true, lw: 3 });
+  sl('lead_grape', 15, '#c9b6ff', { angry: true, band: true, lw: 3 });
+  sl('lead_peach', 25.5, '#ffbf8a', { angry: true, band: true, lw: 3 });
   sl('slime_twin', 15, '#8fd3f4', { twin: true });
   sl('slime_baby', 9, '#c8ecff');
   sl('slime_bomb', 14, '#ff8a75', { angry: true, fuse: true });
@@ -508,6 +541,28 @@ export function makeArt(scene) {
     c.fillStyle = '#7bd88f';
     starPath(c, 13, 7, 6, 0.4, 0, 5); c.fill(); c.stroke();
   });
+
+  // 줍는 아이템: 반짝이는 방울 안에 그림
+  const it = (key, glow, draw) => tex(scene, key, 40, 40, (c) => {
+    c.fillStyle = glow; circle(c, 20, 20, 17); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke();
+    c.lineWidth = 2; draw(c);
+    c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.beginPath(); c.arc(20, 20, 13.5, Math.PI * 1.08, Math.PI * 1.36); c.stroke();
+  });
+  it('it_magnet', '#ffe3ea', (c) => {
+    c.lineCap = 'butt';
+    for (const [col, w] of [[INK, 10.5], ['#ff5d73', 6.5]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(13.5, 29); c.lineTo(13.5, 18); c.arc(20, 18, 6.5, Math.PI, 0); c.lineTo(26.5, 29); c.stroke(); }
+    c.fillStyle = '#fff'; c.fillRect(10.3, 25, 6.4, 3.4); c.fillRect(23.3, 25, 6.4, 3.4);
+  });
+  it('it_star', '#fff3b0', (c) => { c.fillStyle = '#ffd84a'; c.strokeStyle = INK; starPath(c, 20, 21, 11.5, 0.52, -Math.PI / 2, 5); c.fill(); c.stroke(); c.fillStyle = INK; circle(c, 17, 20, 1.4); c.fill(); circle(c, 23, 20, 1.4); c.fill(); });
+  it('it_bomb', '#ffd9c2', (c) => {
+    c.strokeStyle = INK; c.fillStyle = '#5d5470'; circle(c, 19, 22, 8.5); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(23, 15); c.quadraticCurveTo(25, 11, 28, 12); c.stroke(); c.fillStyle = '#ffd84a'; starPath(c, 29, 11.5, 4.5, 0.5, 0, 6); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(16, 19, 2.4, 1.5, -0.6, 0, TAU); c.fill();
+  });
+  it('it_ice', '#d3f0ff', (c) => {
+    for (const [col, w] of [[INK, 6], ['#6fc3f2', 2.8]]) { c.strokeStyle = col; c.lineWidth = w; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3 + Math.PI / 2, x = Math.cos(a) * 10, y = Math.sin(a) * 10; c.beginPath(); c.moveTo(20 - x, 20 - y); c.lineTo(20 + x, 20 + y); c.stroke(); } }
+  });
+  tex(scene, 'zzz', 16, 16, (c) => { c.lineWidth = 5; c.strokeStyle = '#fffaf0'; const z = () => { c.beginPath(); c.moveTo(4, 4); c.lineTo(12, 4); c.lineTo(4, 12); c.lineTo(12, 12); c.stroke(); }; z(); c.strokeStyle = '#6b8fb8'; c.lineWidth = 2.4; z(); });
 
   // 바닥 (이어 붙여도 이음새가 없게 가장자리를 감싸서 그린다)
   tex(scene, 'ground', 256, 256, (c) => {

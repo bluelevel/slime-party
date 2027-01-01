@@ -726,6 +726,38 @@ fs.mkdirSync(out, { recursive: true });
         const s = D.weaponStats(id, 1), hits = Math.round((1e6 - e.hp) / s.dmg);
         out.push([id === 'petal' ? hits === 2 || hits === 3 : hits >= 1, `${D.WEAPONS[id].name} Lv1: 1.2초에 ${hits}번 맞음${id === 'petal' ? ' (갈 때 한 번, 올 때 한 번)' : ''}`]);
       }
+      // 슬라임 버릇
+      const one2 = (type, x = 200) => { reset(); const e = g.spawnEnemy(type, p2.x + x, p2.y); return e; };
+      const walk = (e, sec) => { const a = []; step(sec, () => a.push([e.x, e.y, e.hop])); return a; };
+      let e = one2('mint'), w = walk(e, 2); const sp = w.slice(1).map((q, i) => Math.hypot(q[0] - w[i][0], q[1] - w[i][1]) * 60);
+      out.push([Math.max(...sp) > Math.min(...sp) * 5 && Math.max(...w.map((q) => q[2])) > 7 && w.at(-1)[0] < w[0][0] - 50, '버릇 민트: 쉬었다가 깡충 뛰며 다가옴']);
+      e = one2('grape'); w = walk(e, 1.8); out.push([Math.max(...w.map((q) => q[1])) - Math.min(...w.map((q) => q[1])) > 15 && w.at(-1)[0] < w[0][0] - 60, '버릇 포도: 갈지자로 다가옴']);
+      e = one2('peach', 400); walk(e, 0.1); const calm = e.tex; e.hp = e.maxHp * 0.4; w = walk(e, 1); const mad = e.tex, v1 = w[0][0] - w.at(-1)[0]; walk(e, 2.5); const after = e.tex; w = walk(e, 1); const v2 = w[0][0] - w.at(-1)[0];
+      out.push([calm === 'slime_peach' && mad === 'slime_peach_mad' && after === calm && v1 > v2 * 1.5, `버릇 복숭아: 체력 절반 아래면 욱해서 ${(v1 / v2).toFixed(1)}배 빠르게, 한 번만`]);
+      e = one2('berry', 300); e.q = 0.05; walk(e, 0.2); const nx = e.x, napTex = e.tex; walk(e, 1); const still = e.x === nx; e.hp = 1e6; g.dmgMul = 1; g.hitEnemy(e, 10, 0, 0, 0, true); const napHit = 1e6 - e.hp; walk(e, 2);
+      out.push([still && napTex === 'slime_berry_nap' && napHit === 20 && e.x < nx && e.nap <= 0, `버릇 딸기: 낮잠 동안 멈추고 피해 ${napHit / 10}배, 깨면 다시 옴`]);
+      e = one2('baby', 60); w = walk(e, 1); out.push([e.x > p2.x + 90, '버릇 아기: 태어나면 잠깐 도망감']);
+      e = one2('ghost', 10); e.q = 0.01; walk(e, 0.05); const hid = e.ghost; e.x = p2.x + 5; const h0 = p2.hp; walk(e, 1); g.buildGrid(); const near0 = g.nearest(5, 300).length, lost0 = h0 - p2.hp; e.q = 0.01; walk(e, 0.5);
+      out.push([hid && lost0 === 0 && near0 === 0 && !e.ghost && p2.hp < h0 && g.nearest(5, 300).length === 1, '버릇 유령: 투명할 때는 서로 안 닿고, 나타나면 닿음']);
+      // 대장 슬라임: 아이템을 꼭 하나, 저장해도 대장
+      const wipe = () => { g.items.forEach((x) => { x.img.destroy(); if (x.ray) x.ray.destroy(); }); g.items = []; };
+      reset(); wipe(); const ld = g.leadCome(), sn2 = JSON.parse(JSON.stringify(g.snapshot())).enemies[0][5]; g.killEnemy(ld);
+      const drop = g.items.filter((x) => D.ITEMS[x.kind]).length; out.push([ld.maxHp > 8 * D.LEAD.hp && drop === 1 && sn2 === 3, '대장 슬라임: 단단하고, 잡으면 아이템 1개, 저장에도 표시']);
+      // 아이템 네 가지
+      const use = (k) => { wipe(); g.dropItem(p2.x, p2.y, k); g.updateGems(1 / 60); };
+      reset(); g.gems.forEach((x) => { x.img.setVisible(false); g.gemPool.push(x); }); g.gems = []; g.seen = {};
+      for (let i = 0; i < 20; i++) g.dropGem(p2.x + 500 + i * 20, p2.y, 0.01);
+      g.updateGems(1 / 60); const before = g.gems.filter((x) => x.pull).length; use('magnet'); for (let i = 0; i < 180; i++) g.updateGems(1 / 60);
+      out.push([before === 0 && g.gems.length === 0 && g.seen.it_magnet === 1, '왕자석: 멀리 있는 사탕 20개를 모두 먹음']);
+      reset(); use('star'); e = g.spawnEnemy('peach', p2.x + 12, p2.y); e.hp = e.maxHp = 1e5; g.hurtPlayer(50); g.updateEnemies(1 / 60); g.updateEnemies(1 / 60);
+      const safe = p2.hp === 1e4, hit = e.hp < 1e5; for (let i = 0; i < 60 * (D.ITEMS.star.time + 0.1); i++) g.updatePlayer(1 / 60); g.hurtPlayer(50);
+      out.push([safe && hit && p2.starT === 0 && p2.hp === 1e4 - 50, `무적 별: ${D.ITEMS.star.time}초 동안 안 다치고 부딪친 슬라임이 다침, 끝나면 다시 다침`]);
+      reset(); const inn = g.spawnEnemy('mint', p2.x + 100, p2.y), far2 = g.spawnEnemy('mint', p2.x + 800, p2.y); use('bomb'); out.push([!inn.alive && far2.alive, '왕폭죽: 화면 안만 터짐']);
+      reset(); g.iceT = 0; e = g.spawnEnemy('mint', p2.x + 5, p2.y); const fb = g.spawnBoss(D.BOSSES[0], true); fb.x = p2.x + 400; fb.y = p2.y; const ex = e.x, bx = fb.x; use('ice'); step(1); const iceOk = Math.abs(e.x - ex) < 12 && p2.hp === 1e4 && fb.x < bx - 20;
+      for (let i = 0; i < 60 * D.ITEMS.ice.time + 3; i++) g.updatePlayer(1 / 60); step(1); out.push([iceOk && g.iceT === 0 && p2.hp < 1e4, `얼음 사탕: ${D.ITEMS.ice.time}초 동안 슬라임이 멈추고 안 아픔 (보스는 움직임), 녹으면 다시 아픔`]);
+      reset(); wipe(); g.items = []; g.dropItem(p2.x + 300, p2.y, 'ice'); out.push([JSON.stringify(g.snapshot().items) === '["ice"]', '떨어진 아이템 종류도 저장']); wipe();
+      const cnt = {}; for (let i = 0; i < 2000; i++) { const k = g.randItem(); cnt[k] = (cnt[k] || 0) + 1; } out.push([Object.keys(D.ITEMS).every((k) => cnt[k] > 250), `아이템 비율: ${JSON.stringify(cnt)}`]);
+      g.gems = g.gems.filter((x) => { x.img.setVisible(false); return false; }); g.xp = 0; g.pending = 0; g.iceT = 0; p2.starT = 0; g.pImg.clearTint();
       // 5분 판 시절 저장은 이어서 하지 않고 모이만
       const keep = save.data.run;
       RunSave.write({ ch: 'chick', mode: 'normal', t: 200, kills: 100, level: 9, weapons: { star: 5 }, passives: {} }); const okNew = RunSave.canResume(); save.data.run.v = 1;

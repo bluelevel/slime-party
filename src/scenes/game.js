@@ -2,11 +2,11 @@
 import {
   ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
   spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE, LOOKS, lookOf,
-  EVOS, EVO_LV, SLOTS, GOLD_AT, swarmType, dmgScale,
+  EVOS, EVO_LV, SLOTS, GOLD_AT, swarmType, dmgScale, ITEMS, ITEM_RATE, ITEM_GAP, LEAD, leadType,
 } from '../data.js';
 import { NUM } from '../art.js';
 import { Prog } from '../prog.js';
-import { TS, DPR, FONT, INK, setupCam, viewSize, save, eul } from '../ui.js';
+import { TS, DPR, FONT, INK, INKX, setupCam, viewSize, save, eul } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net } from '../net.js';
 import { Report } from '../report.js';
@@ -39,7 +39,7 @@ export class Game extends Phaser.Scene {
     this.t = this.dbg.t;
     this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
     this.over = false; this.won = false; this.inLevelUp = false;
-    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, safeT: 0, blink: 2, moving: false, hurtT: 0, frame: '', look: 0, lookT: 0 };
+    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, safeT: 0, blink: 2, moving: false, hurtT: 0, frame: '', look: 0, lookT: 0, starT: 0 };   // starT: 무적 별이 남은 시간
     // 영구 강화·캐릭터·모드는 판을 시작할 때 고정한다
     const pd = Prog.d;
     this.U = { ...pd.upg };
@@ -75,7 +75,9 @@ export class Game extends Phaser.Scene {
     this.shots = []; this.shotPool = [];
     this.rockets = []; this.bursts = []; this.petals = [];
     this.falls = [];           // 폭탄 대왕·킹이 떨어뜨리는 폭탄
-    this.items = [];
+    this.items = []; this.itemCd = 10;   // itemCd: 다음 아이템이 나올 수 있을 때까지
+    this.iceT = 0;             // 얼음 사탕이 남은 시간
+    this.nextLead = this.t + LEAD.first;
     this.texts = []; this.textPool = []; this.numPool = [];
     this.spits = []; this.decos = new Map(); this.decoPool = [];
     this.slowMo = 0;
@@ -118,6 +120,12 @@ export class Game extends Phaser.Scene {
       alpha: { start: 0.9, end: 0 }, emitting: false, tint: [0xffd84a, 0xffa94d, 0xffffff],
     });
     this.fxL.add([this.fxPuff, this.fxSpark, this.fxDot]);
+
+    this.fxZ = this.add.particles(0, 0, 'zzz', { lifespan: 1100, speedY: { min: -32, max: -22 }, speedX: { min: 4, max: 14 }, scale: { start: 0.35, end: 0.75 }, alpha: { start: 1, end: 0 }, emitting: false });
+    this.effG = this.add.graphics();   // 무적·얼음이 남은 시간 고리
+    this.fxL.add([this.fxZ, this.effG]);
+    this.starRay = this.add.image(0, 0, 'rays').setScale(TS * 1.1).setTint(0xffc400).setVisible(false);
+    this.auraL.add(this.starRay);
 
     this.keys = this.input.keyboard ? this.input.keyboard.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') : null;
 
@@ -219,7 +227,7 @@ export class Game extends Phaser.Scene {
       this.updatePlayer(dt);
       this.updateSpawn(dt);
       this.updateEnemies(dt);
-      this.updateSpits(dt);
+      this.updateSpits(this.iceT > 0 ? dt * 0.25 : dt);
       this.updateFalls(dt);
       this.updateWeapons(dt);
       this.updateGems(dt);
@@ -249,10 +257,10 @@ export class Game extends Phaser.Scene {
       ch: this.chId, mode: this.mode, U: this.U, tune: this.tune, t: this.t, kills: this.kills, level: this.level, xp: this.xp, hp: p.hp,
       pending: this.pending, rerolls: this.rerolls, revives: this.revives, bossKills: this.bossKills, kingDown: this.kingDown,
       weapons: this.weapons, passives: this.passives, picks: this.picks, lvAt: this.lvAt, cause: this.cause, revived: this.revived,
-      nextBoss: this.nextBoss, nextSwarm: this.nextSwarm, nextGold: this.nextGold, bonus: this.bonus, dmg: this.dmg, seen: this.seen,
+      nextBoss: this.nextBoss, nextSwarm: this.nextSwarm, nextGold: this.nextGold, nextLead: this.nextLead, bonus: this.bonus, dmg: this.dmg, seen: this.seen,
       // 적도 그대로 남긴다 (껐다 켜서 슬라임 떼를 없애지 못하게): [종류 또는 보스 번호, 주인공에서 본 자리, 남은 체력, 최대 체력]
-      enemies: this.enemies.filter((e) => e.alive).map((e) => [e.boss ? BOSSES.indexOf(e.boss.def) : e.type, r(e.x - p.x), r(e.y - p.y), r(e.hp), r(e.maxHp), e.boss ? (e.boss.clone ? 2 : e.boss.split ? 1 : 0) : 0]),
-      gems: r(this.gems.reduce((n, g) => n + g.v, 0)), items: this.items.length,
+      enemies: this.enemies.filter((e) => e.alive).map((e) => [e.boss ? BOSSES.indexOf(e.boss.def) : e.type, r(e.x - p.x), r(e.y - p.y), r(e.hp), r(e.maxHp), e.boss ? (e.boss.clone ? 2 : e.boss.split ? 1 : 0) : e.lead ? 3 : 0]),
+      gems: r(this.gems.reduce((n, g) => n + g.v, 0)), items: this.items.map((i) => i.kind),
     };
   }
 
@@ -261,6 +269,7 @@ export class Game extends Phaser.Scene {
     this.chId = s.ch; this.ch = CHARS[s.ch];
     this.mode = s.mode; this.hard = s.mode === 'hard' ? HARD : { hp: 1, dmg: 1, speed: 1, spawn: 1 };
     for (const k of ['t', 'kills', 'level', 'xp', 'pending', 'rerolls', 'revives', 'bossKills', 'kingDown', 'cause', 'revived', 'nextBoss', 'nextSwarm', 'nextGold', 'bonus']) this[k] = s[k];
+    this.nextLead = s.nextLead ?? this.t + 20;
     this.U = { ...s.U }; this.tune = { ...TUNE, ...s.tune };
     this.weapons = {}; this.passives = {};
     for (const id in s.weapons) if (WEAPONS[id]) this.weapons[id] = s.weapons[id];
@@ -274,11 +283,12 @@ export class Game extends Phaser.Scene {
     this.updateCamera();
     for (const [id, dx, dy, hp, maxHp, flag] of s.enemies) {
       let e;
-      if (BOSSES[id]) { e = this.spawnBoss(BOSSES[id], true); if (flag) this.halfBoss(e, flag === 2); } else if (ENEMIES[id]) e = this.spawnEnemy(id, 0, 0);
+      if (BOSSES[id]) { e = this.spawnBoss(BOSSES[id], true); if (flag) this.halfBoss(e, flag === 2); } else if (ENEMIES[id]) { e = this.spawnEnemy(id, 0, 0); if (flag === 3) this.makeLead(e); }
       if (e) Object.assign(e, { x: p.x + dx, y: p.y + dy, hp, maxHp });
     }
     for (let i = 0, n = Math.min(20, s.gems); i < n; i++) { const a = rand(0, 6.28), r = rand(80, 170); this.dropGem(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, s.gems / n); }
-    for (let i = 0; i < s.items; i++) this.dropItem(p.x + rand(-120, 120), p.y + rand(-160, -90));
+    const its = Array.isArray(s.items) ? s.items : Array(s.items).fill('berry');   // 17 버전까지는 딸기 개수만 저장
+    for (const k of its) this.dropItem(p.x + rand(-120, 120), p.y + rand(-160, -90), k === 'berry' || ITEMS[k] ? k : 'berry');
     this.banner = null;
   }
 
@@ -297,6 +307,7 @@ export class Game extends Phaser.Scene {
       this.swarm();
     }
     if (this.nextGold < GOLD_AT.length && this.t >= GOLD_AT[this.nextGold]) { this.nextGold++; this.goldCome(); }
+    if (this.t >= this.nextLead) { this.nextLead = this.t + LEAD.every; this.leadCome(); }
     if (this.t >= CLEAR_TIME) this.win();
   }
 
@@ -310,12 +321,24 @@ export class Game extends Phaser.Scene {
       const ky = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
       if (kx || ky) { const l = Math.hypot(kx, ky); mx = kx / l; my = ky / l; }
     }
-    p.x += mx * p.speed * dt;
-    p.y += my * p.speed * dt;
+    const v = p.speed * (p.starT > 0 ? ITEMS.star.speed : 1);
+    p.x += mx * v * dt;
+    p.y += my * v * dt;
     p.moving = Math.abs(mx) + Math.abs(my) > 0.05;
     if (mx < -0.1) this.pImg.setFlipX(true); else if (mx > 0.1) this.pImg.setFlipX(false);
     p.hurtCd = Math.max(0, p.hurtCd - dt);
     p.safeT = Math.max(0, p.safeT - dt);
+    this.iceT = Math.max(0, this.iceT - dt); this.itemCd -= dt;
+    if (p.starT > 0) {   // 무적 별: 무지개빛으로 반짝
+      p.starT = Math.max(0, p.starT - dt);
+      if (p.starT > 0) { this.pImg.setTint(Phaser.Display.Color.HSVToRGB((this.t * 1.6) % 1, 0.15, 1).color); if (Math.random() < dt * 22) this.fxDot.explode(1, p.x + rand(-12, 12), p.y + rand(-12, 12)); } else this.pImg.clearTint();
+    }
+    this.starRay.setVisible(p.starT > 0).setPosition(p.x, p.y).setRotation(this.t * 2).setAlpha(p.starT < 1.2 && Math.floor(this.t * 10) % 2 ? 0.3 : 0.95);   // 끝나기 직전엔 깜빡
+    const G = this.effG; G.clear();
+    for (const [left, all, r, col] of [[p.starT, ITEMS.star.time, 33, 0xffc400], [this.iceT, ITEMS.ice.time, 39, 0x6fc3f2]]) if (left > 0) {
+      G.lineStyle(7, INKX, 0.85); G.beginPath(); G.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / all); G.strokePath();
+      G.lineStyle(4, col, 1); G.beginPath(); G.arc(p.x, p.y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / all); G.strokePath();
+    }
     if (this.regen) p.hp = Math.min(p.maxHp, p.hp + this.regen * dt);
 
     // 모습: 맞은 얼굴 > 걷기(한 번 뛸 때마다 왼발·오른발) > 서서 눈 깜빡
@@ -375,11 +398,72 @@ export class Game extends Phaser.Scene {
     Object.assign(e, {
       sid: ++this.sid, type, color: d.color, x, y, r: d.r, hp, maxHp: hp, speed: d.speed * this.hard.speed * rand(0.9, 1.12), dmg: d.dmg * dmgScale(this.t) * this.hard.dmg, xp: d.xp,
       kbx: 0, kby: 0, flash: 0, alive: true, phase: rand(0, 6.28), hitHeart: -9, slowT: 0, slow: 0, boss: null, air: false, h: 0, heavy: 1, fuse: 0, spitT: rand(1, 2.5), life: d.life || 0, txt: null,
+      q: type === 'ghost' ? rand(1, d.show) : rand(3, 7), nap: 0, mad: 0, raged: false, ghost: false, lead: false, born: 1.3, side: 0, hop: 0, starHit: 0, iced: false,   // 버릇 (quirk)
     });
     e.img.setScale(TS).setPosition(x, y).setDepth(y);
     this.enemies.push(e);
     return e;
   }
+
+  // 대장 슬라임: 크고 단단하지만 잡으면 아이템을 꼭 준다
+  makeLead(e) {
+    e.lead = true; e.tex = 'lead_' + e.type; e.img.setTexture(e.tex);
+    e.r *= LEAD.size; e.hp *= LEAD.hp; e.maxHp *= LEAD.hp; e.xp = LEAD.xp; e.heavy = 3; e.speed *= 0.85;
+    return e;
+  }
+  leadCome() {
+    const [x, y] = this.spawnPoint(30), e = this.makeLead(this.spawnEnemy(leadType(this.t), x, y));
+    if (!(this.banner && this.t < this.banner.until)) this.banner = { text: '대장 슬라임이다! 잡으면 아이템이 나와요', until: this.t + 2.5 };
+    Sound.play('warn');
+    return e;
+  }
+
+  // 슬라임마다 다른 버릇. 걷는 빠르기 배수를 돌려주고, 옆으로 틀 각도는 e.side에 둔다
+  quirk(e, dist, dt) {
+    const d = ENEMIES[e.type];
+    e.side = 0; e.hop = 0;
+    switch (e.type) {
+      case 'mint': {   // 깡충깡충: 쉬다가 한 번에 뛴다
+        const k = (this.t * 1.15 + e.phase) % 1;
+        if (k < 0.45) return 0.15;
+        e.hop = Math.sin((k - 0.45) / 0.55 * Math.PI) * (e.lead ? 12 : 9);
+        return 1.7;
+      }
+      case 'grape':    // 갈지자
+        if (dist > 55) e.side = Math.sin(this.t * 3.4 + e.phase) * 0.9;
+        return 1;
+      case 'peach':    // 욱: 체력이 절반 아래로 떨어지면 한 번 화낸다 (대장은 빼고)
+        if (e.mad > 0) {
+          e.mad -= dt;
+          if (Math.random() < dt * 4) this.fxPuff.explode(1, e.x, e.y - e.r);
+          if (e.mad <= 0) this.face(e, d.tex);
+          return d.madSpeed;
+        }
+        if (!e.raged && !e.lead && e.hp < e.maxHp * 0.5) { e.raged = true; e.mad = d.mad; this.face(e, d.tex + '_mad'); this.fxPuff.explode(3, e.x, e.y - e.r); }
+        return 1;
+      case 'berry':    // 낮잠: 자는 동안은 안 움직이고, 맞으면 두 배로 아프다
+        e.q -= dt;
+        if (e.nap > 0) {
+          e.nap -= dt;
+          if (Math.random() < dt * 1.3) this.fxZ.explode(1, e.x + e.r * 0.5, e.y - e.r);
+          if (e.nap <= 0) { this.face(e, d.tex); e.q = rand(4, 7); }
+          return 0;
+        }
+        if (e.q <= 0) { e.nap = d.nap; this.face(e, d.tex + '_nap'); }
+        return 1;
+      case 'baby':     // 겁쟁이: 태어나면 잠깐 도망갔다가 온다
+        if (e.born > 0) { e.born -= dt; return -0.9; }
+        return 1;
+      case 'ghost':    // 숨기: 투명하면 아무와도 안 부딪친다 (buildGrid·nearest가 뺀다)
+        e.q -= dt;
+        if (e.q <= 0) { e.ghost = !e.ghost; e.q = e.ghost ? d.hide : d.show; this.fxPuff.explode(2, e.x, e.y); }
+        e.img.setAlpha(e.ghost ? 0.32 : 1);
+        e.side = Math.sin(this.t * 2 + e.phase) * 0.35;
+        return e.ghost ? 1.25 : 1;
+    }
+    return 1;
+  }
+  face(e, tex) { e.tex = tex; if (!e.hurtFace) e.img.setTexture(tex); }
 
   spawnBoss(def, quiet = false) {
     const { w, h } = this.view;
@@ -428,7 +512,7 @@ export class Game extends Phaser.Scene {
     for (const arr of g.values()) arr.length = 0;
     let maxR = 0;
     for (const e of this.enemies) {
-      if (!e.alive || e.air) continue;
+      if (!e.alive || e.air || e.ghost) continue;
       if (e.r > maxR) maxR = e.r;
       const k = key(Math.floor(e.x / CELL), Math.floor(e.y / CELL));
       let arr = g.get(k);
@@ -455,13 +539,16 @@ export class Game extends Phaser.Scene {
       if (e.boss) { this.updateBoss(e, dt); continue; }
       const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1;
       if (dist > 900) { [e.x, e.y] = this.spawnPoint(); continue; }
+      if (this.iceT > 0) { e.x += e.kbx * dt; e.y += e.kby * dt; e.kbx *= decay; e.kby *= decay; continue; }   // 꽁꽁
       e.slowT -= dt;
       let sp = e.speed * (e.slowT > 0 ? 1 - e.slow : 1);
       if (e.type === 'bomb') { if (this.bombStep(e, dist, dt)) continue; if (e.fuse > 0) sp = 0; }
       else if (e.type === 'gold') { if (this.goldStep(e, dx, dy, dist, dt)) continue; sp = 0; }
       else if (e.type === 'spit') sp *= this.spitStep(e, dx, dy, dist, dt);
-      e.x += (dx / dist * sp + e.kbx) * dt;
-      e.y += (dy / dist * sp + e.kby) * dt;
+      else sp *= this.quirk(e, dist, dt);
+      const c = Math.cos(e.side), n = Math.sin(e.side);
+      e.x += ((dx * c - dy * n) / dist * sp + e.kbx) * dt;
+      e.y += ((dx * n + dy * c) / dist * sp + e.kby) * dt;
       e.kbx *= decay; e.kby *= decay;
     }
     this.buildGrid();
@@ -478,9 +565,12 @@ export class Game extends Phaser.Scene {
         o.x += nx * push * wo; o.y += ny * push * wo;
       });
     }
-    // 주인공과 닿기
+    // 주인공과 닿기 (무적 별이면 오히려 튕겨 낸다)
+    const star = p.starT > 0 ? ITEMS.star.dmg * hpScale(this.t) : 0;
     this.query(p.x, p.y, p.r + this.maxR, (e) => {
       const dx = e.x - p.x, dy = e.y - p.y, min = e.r * 0.8 + p.r;
+      if (star && dx * dx + dy * dy < (min + 10) ** 2 && this.t >= e.starHit) { e.starHit = this.t + 0.3; this.hitEnemy(e, star, dx, dy, e.boss ? 0 : 420, false, '', true); return; }
+      if (this.iceT > 0 && !e.boss) return;   // 얼어 있으면 닿아도 안 아프다
       if (e.dmg && dx * dx + dy * dy < min * min) this.hurtPlayer(e.dmg, e.boss ? e.boss.def.tex : e.type);
     });
     // 모양
@@ -491,9 +581,11 @@ export class Game extends Phaser.Scene {
       // 맞은 얼굴은 잠깐만, 그동안 납작하게 찌그러진다
       if (e.hurtT > 0) { e.hurtT -= dt; if (e.hurtT <= 0 && e.hurtFace) { e.hurtFace = false; e.img.setTexture(e.tex); } }
       if (e.boss) continue;
+      if (this.iceT > 0) { if (!e.hurtFace && e.img.texture.key !== e.tex + '_ice') e.img.setTexture(e.tex + '_ice'); e.iced = true; e.img.setPosition(e.x + (this.iceT < 1 ? Math.sin(this.t * 60) : 0), e.y).setDepth(e.y); continue; }   // 녹기 직전에는 부르르
+      if (e.iced) { e.iced = false; if (!e.hurtFace) e.img.setTexture(e.tex); }
       const s = Math.sin(this.t * 9 + e.phase), q = (e.hurtT > 0 ? e.hurtT / HURT_FACE * 0.2 : 0) + (e.type === 'spit' && e.spitT < 0.35 ? 0.16 : 0);
       if (e.fuse > 0) { const k = 1 + (1 - e.fuse / ENEMIES.bomb.fuse) * 0.45; e.img.setPosition(e.x, e.y).setDepth(e.y).setScale(TS * k); continue; }
-      e.img.setPosition(e.x, e.y - Math.max(0, s) * 2).setDepth(e.y).setScale(TS * (1 + 0.06 * s + q), TS * (1 - 0.07 * s - q));
+      e.img.setPosition(e.x, e.y - (e.hop || Math.max(0, s) * 2)).setDepth(e.y).setScale(TS * (1 + 0.06 * s + q), TS * (1 - 0.07 * s - q));
     }
   }
 
@@ -776,7 +868,7 @@ export class Game extends Phaser.Scene {
   // src: 때린 무기 (결과 화면의 무기별 피해). raw: 내 공격력 강화를 곱하지 않는 피해 (폭탄 슬라임)
   hitEnemy(e, dmg, kx = 0, ky = 0, kb = 0, quiet = false, src = '', raw = false) {
     if (!e.alive) return;
-    const crit = Math.random() < 0.1;
+    const crit = Math.random() < 0.1 || e.nap > 0;
     const d = Math.max(1, Math.round(dmg * (raw ? 1 : this.dmgMul) * (crit ? 2 : 1)));
     if (src) this.dmg[src] = (this.dmg[src] || 0) + Math.min(d, Math.max(0, e.hp));   // 남은 체력까지만 센다
     e.hp -= d;
@@ -813,7 +905,8 @@ export class Game extends Phaser.Scene {
     if (e.boss) return this.bossDown(e);
     this.dropGem(e.x, e.y, e.xp);
     if (e.type === 'gold') this.goldGot(e);
-    if (Math.random() < (e.type === 'berry' ? 0.05 : 0.004)) this.dropItem(e.x + 8, e.y);
+    if (e.lead) { this.dropItem(e.x, e.y, this.randItem()); this.ring(e.x, e.y, 80, 0xff8fab, 0.4); this.fxSpark.explode(16, e.x, e.y); } else if (this.itemCd <= 0 && Math.random() < ITEM_RATE) { this.itemCd = ITEM_GAP; this.dropItem(e.x, e.y, this.randItem()); }
+    if (Math.random() < (e.type === 'berry' ? 0.05 : 0.005)) this.dropItem(e.x + 8, e.y);
     if (d.split) for (let i = 0; i < d.split; i++) { const s = i % 2 ? 1 : -1, b = this.spawnEnemy('baby', e.x + s * 10, e.y); b.kbx = s * 190; }
     if (e.type === 'bomb') this.bombBlast(e);
   }
@@ -849,7 +942,7 @@ export class Game extends Phaser.Scene {
   nearest(n, range) {
     const p = this.p, r2 = range * range, list = [];
     for (const e of this.enemies) {
-      if (!e.alive || e.air) continue;
+      if (!e.alive || e.air || e.ghost) continue;
       const d2 = (e.x - p.x) ** 2 + (e.y - p.y) ** 2;
       if (d2 < r2) list.push([d2, e]);
     }
@@ -1128,10 +1221,31 @@ export class Game extends Phaser.Scene {
     this.gems.push(g);
   }
 
-  dropItem(x, y) {
-    const img = this.add.image(x, y, 'berry').setScale(TS);
+  // kind: 회복 딸기(berry) 또는 ITEMS. 아이템은 뒤에서 빛이 돌아 눈에 띈다
+  dropItem(x, y, kind = 'berry') {
+    const d = ITEMS[kind], img = this.add.image(x, y, d ? d.tex : 'berry').setScale(TS);
+    const ray = d ? this.add.image(x, y, 'rays').setScale(TS * 0.42).setTint(0xffd84a) : null;
+    if (ray) this.gemL.add(ray);
     this.gemL.add(img);
-    this.items.push({ img, x, y, pull: false, sp: 0 });
+    this.items.push({ img, ray, kind, x, y, pull: false, sp: 0 });
+  }
+  randItem() {
+    const ids = Object.keys(ITEMS); let r = Math.random() * ids.reduce((n, id) => n + ITEMS[id].w, 0);
+    return ids.find((id) => (r -= ITEMS[id].w) < 0) || ids[0];
+  }
+  useItem(kind) {
+    const p = this.p, d = ITEMS[kind];
+    this.seen['it_' + kind] = (this.seen['it_' + kind] || 0) + 1;
+    if (kind === 'magnet') { this.gems.forEach((g) => { g.pull = true; }); this.ring(p.x, p.y, 260, 0xff8fab, 0.5); Sound.play('levelup'); }
+    if (kind === 'star') { p.starT = d.time; p.safeT = Math.max(p.safeT, d.time); this.ring(p.x, p.y, 120, 0xffd84a, 0.5); Sound.play('evolve'); }
+    if (kind === 'ice') { this.iceT = d.time; this.ring(p.x, p.y, 260, 0x8ecbff, 0.5); this.cam.flash(160, 210, 240, 255); Sound.play('zap'); }
+    if (kind === 'bomb') {
+      const { w, h } = this.view, dmg = d.dmg * hpScale(this.t) * this.hard.hp;
+      this.ring(p.x, p.y, 300, 0xffb37a, 0.5); this.cam.flash(160, 255, 240, 210); this.shake(260, 0.01); Sound.play('boom');
+      for (const e of this.enemies.slice()) if (e.alive && !e.ghost && Math.abs(e.x - p.x) < w / 2 + 20 && Math.abs(e.y - p.y) < h / 2 + 20) this.hitEnemy(e, dmg, e.x - p.x, e.y - p.y, 260, true, '', true);
+    }
+    this.fxSpark.explode(20, p.x, p.y);
+    this.banner = { text: `${d.name}! ${d.desc}`, until: this.t + 2.2 };
   }
 
   // 늘 주인공 쪽으로 곧장 날아온다. 옆으로 흐르는 속도가 없어서 주위를 돌지 않고, 갈수록 빨라지며 빨려든다
@@ -1163,14 +1277,17 @@ export class Game extends Phaser.Scene {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       if (this.pullStep(it, dt)) {
-        this.p.hp = Math.min(this.p.maxHp, this.p.hp + 30);
-        Sound.play('heal');
-        this.dmgText(this.p.x, this.p.y - 30, '+30', false, '#7bd88f');
-        it.img.destroy();
+        if (it.kind === 'berry') {
+          this.p.hp = Math.min(this.p.maxHp, this.p.hp + 30);
+          Sound.play('heal');
+          this.dmgText(this.p.x, this.p.y - 30, '+30', false, '#7bd88f');
+        } else this.useItem(it.kind);
+        it.img.destroy(); if (it.ray) it.ray.destroy();
         this.items.splice(i, 1);
         continue;
       }
       it.img.setPosition(it.x, it.y + (it.pull ? 0 : Math.sin(this.t * 3) * 2));
+      if (it.ray) it.ray.setPosition(it.x, it.y).setRotation(this.t);
     }
     let need = xpNeed(this.level);
     while (this.xp >= need) { this.xp -= need; this.level++; this.pending++; if (this.lvAt.length < 120) this.lvAt.push(Math.floor(this.t)); need = xpNeed(this.level); }
