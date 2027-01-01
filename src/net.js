@@ -1,10 +1,10 @@
 // Firebase(구글 로그인 + Firestore): 순위표와 영구 진행 저장. 게임은 이게 없어도, 오프라인이어도 그대로 돌아간다.
 // SDK는 vendor/firebase 에 같이 배포하고, 게임이 뜬 뒤 뒤늦게 불러온다.
-// - 순위표: 모드마다 컬렉션 하나(scores, scores_hard), 판마다 문서 하나(<uid>_<판 번호>. 19 버전까지는 사람마다 하나, 이름이 uid). 점수 = 버틴 초 × 100000 + 처치 수
+// - 순위표: 스테이지·모드마다 컬렉션 하나(scores, scores_hard, scores_s2 … scores_s5_hard. data.js의 BOARDS), 판마다 문서 하나(<uid>_<판 번호>. 19 버전까지는 사람마다 하나, 이름이 uid). 점수 = 버틴 초 × 100000 + 처치 수
 // - 오류 보고(errors)·판 기록(runs): report.js가 모아 두면 addDoc으로 보낸다 (쓰기만, 읽기는 콘솔에서)
 // - 진행: users/{uid} 에 황금 모이·강화·친구들. 기기와 서버 중 earned(받은 모이 합계)가 큰 쪽을 따른다
 import { save } from './ui.js';
-import { CLEAR_TIME, TUNE } from './data.js';
+import { CLEAR_TIME, TUNE, BOARDS, boardId } from './data.js';
 import { Prog } from './prog.js';
 import { Report } from './report.js';
 import { Account } from './account.js';
@@ -20,8 +20,7 @@ const CONFIG = {
 // App Check(reCAPTCHA v3) 사이트 키. 비어 있으면 App Check 없이 동작한다
 const APP_CHECK_KEY = '';
 const V = '../vendor/firebase/';
-export const COL = { normal: 'scores', hard: 'scores_hard' };
-const BEST = { normal: 'bestRun', hard: 'bestRunHard' };
+// 아래에서 board는 순위표 이름 (BOARDS의 키: normal, hard, normal2, hard2 …)
 export const scoreOf = (run) => Math.floor(Math.min(run.time, CLEAR_TIME)) * 100000 + Math.min(run.kills, 99999);
 const QMAX = 50;   // 못 올리고 모아 둘 수 있는 판 수
 const shortName = (s) => [...String(s || '').trim()].slice(0, 10).join('') || '삐약이';
@@ -32,7 +31,7 @@ const listeners = new Set();
 
 // ---------- 시험용 가짜 서버 (?debug&fakenet) ----------
 function fakeBackend() {
-  const store = { scores: new Map(), scores_hard: new Map(), users: new Map(), runs: [], errors: [] };
+  const store = { ...Object.fromEntries(Object.values(BOARDS).map((b) => [b.col, new Map()])), users: new Map(), runs: [], errors: [] };
   const seed = (col, uid, d) => store[col].set(uid, { ...d, score: scoreOf(d) });
   seed('scores', 'f1', { name: '노랑 삐약이', time: 300, kills: 2100, level: 31, won: true, power: 27 });
   seed('scores', 'f2', { name: '민트초코', time: 244.2, kills: 1500, level: 24, won: false, power: 8 });
@@ -54,8 +53,8 @@ function fakeBackend() {
 export const Net = {
   state: 'off',          // off → loading → ready | error
   user: null,            // { uid, name }
-  myRank: {}, myBest: {},        // 모드별 내 최고 기록과 그 순위
-  runRank: {}, lastSent: {},     // 모드별로 마지막에 올린 판과 그 순위
+  myRank: {}, myBest: {},        // 순위표별 내 최고 기록과 그 순위
+  runRank: {}, lastSent: {},     // 순위표별로 마지막에 올린 판과 그 순위
   fake: null,
 
   onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
@@ -176,8 +175,8 @@ export const Net = {
       d.rankQ = [];
       // 19 버전까지: 최고 판만 올렸다. 아직 안 올린 최고 판이 있으면 넣어 준다
       const sent = d.sent || {};
-      for (const mode in BEST) {
-        const b = d[BEST[mode]];
+      for (const mode of ['normal', 'hard']) {
+        const b = d[BOARDS[mode].best];
         if (b && b.time > 0 && !Object.keys(sent).some((k) => k.endsWith(':' + mode) && sent[k] === scoreOf(b))) this.queueRun({ ...b, mode }, b.power);
       }
     }
@@ -187,7 +186,7 @@ export const Net = {
     if (!(run.time > 0)) return;
     const q = this.rankQ();
     q.push({
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0'), mode: run.mode === 'hard' ? 'hard' : 'normal',
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6).padEnd(4, '0'), mode: boardId(run.mode, run.stage),   // 어느 순위표인지
       time: Math.round(Math.min(run.time, CLEAR_TIME) * 10) / 10, kills: int(run.kills, 99999),
       level: Math.max(1, int(run.level, 999)), won: !!run.won, power: int(power, 50),
     });
@@ -197,17 +196,17 @@ export const Net = {
   isMine(id) { return !!this.user && (id === this.user.uid || id.startsWith(this.user.uid + '_')); },
 
   // 모아 둔 판을 모두 올리고 순위를 알아낸다. 겹쳐 불러도 차례로 한다. 실패한 판은 남겨 두고 다음에 다시
-  upload(mode = 'normal') {
-    this.upT = (this.upT || Promise.resolve()).then(() => this.sendRuns(mode)).catch((e) => { console.warn('기록을 올리지 못했어요', e); return null; });
+  upload(board = 'normal') {
+    this.upT = (this.upT || Promise.resolve()).then(() => this.sendRuns(board)).catch((e) => { console.warn('기록을 올리지 못했어요', e); return null; });
     return this.upT;
   },
-  async sendRuns(mode) {
+  async sendRuns(board) {
     if (!this.mine()) return null;
     const uid = this.user.uid, q = this.rankQ();
     let err = null;
     for (const r of [...q]) {
       const { id, mode: m, ...d } = r;
-      try { await this.setDoc(COL[m], uid + '_' + id, { name: this.user.name, ...d, score: scoreOf(d) }); } catch (e) { err = e; continue; }
+      try { await this.setDoc(BOARDS[m].col, uid + '_' + id, { name: this.user.name, ...d, score: scoreOf(d) }); } catch (e) { err = e; continue; }
       if (q.includes(r)) q.splice(q.indexOf(r), 1);
       save.write();
       if (!this.user || this.user.uid !== uid) return null;   // 올리는 사이 로그아웃
@@ -215,23 +214,23 @@ export const Net = {
     }
     if (err) console.warn('못 올린 기록이 있어요', err);
     // 내 최고 기록의 순위 (옛 버전이 올린 문서 포함)와 이번 판 순위
-    const old = await this.getDoc(COL[mode], uid), b = save.data[BEST[mode]];
+    const { col, stage, best: key } = BOARDS[board], old = stage > 1 ? null : await this.getDoc(col, uid), b = save.data[key];
     const best = b && (!old || scoreOf(b) >= old.score) ? { ...b, name: this.user.name, score: scoreOf(b) } : old;
     if (!this.user || this.user.uid !== uid) return null;
     if (best) {
-      this.myBest = { ...this.myBest, [mode]: best };
-      this.myRank = { ...this.myRank, [mode]: (await this.countAbove(COL[mode], best.score)) + 1 };
+      this.myBest = { ...this.myBest, [board]: best };
+      this.myRank = { ...this.myRank, [board]: (await this.countAbove(col, best.score)) + 1 };
     }
-    const last = this.lastSent[mode];
-    if (last) this.runRank = { ...this.runRank, [mode]: last.score === (best && best.score) ? this.myRank[mode] : (await this.countAbove(COL[mode], last.score)) + 1 };
+    const last = this.lastSent[board];
+    if (last) this.runRank = { ...this.runRank, [board]: last.score === (best && best.score) ? this.myRank[board] : (await this.countAbove(col, last.score)) + 1 };
     this.emit();
-    return err ? null : this.runRank[mode] || null;
+    return err ? null : this.runRank[board] || null;
   },
 
-  async top(n = 10, mode = 'normal') {
-    if (this.fake) return this.fake.top(COL[mode], n);
+  async top(n = 10, board = 'normal') {
+    if (this.fake) return this.fake.top(BOARDS[board].col, n);
     if (!db) throw new Error('not-ready');
-    const s = await F.getDocs(F.query(F.collection(db, COL[mode]), F.orderBy('score', 'desc'), F.limit(n)));
+    const s = await F.getDocs(F.query(F.collection(db, BOARDS[board].col), F.orderBy('score', 'desc'), F.limit(n)));
     return s.docs.map((d) => ({ uid: d.id, ...d.data() }));
   },
 
@@ -250,7 +249,7 @@ export const Net = {
     } catch (e) { console.warn('진행을 맞추지 못했어요', e); }
   },
   progDoc(p = Prog.d) {
-    const d = { coins: p.coins, earned: p.earned, upg: { ...p.upg }, chars: [...p.chars], char: p.char, hard: !!p.hard, mode: p.mode, stats: { ...p.stats }, dex: { ...p.dex }, ach: [...(p.ach || [])] };
+    const d = { coins: p.coins, earned: p.earned, upg: { ...p.upg }, chars: [...p.chars], char: p.char, hard: !!p.hard, mode: p.mode, stage: p.stage || 1, open: p.open || 1, stats: { ...p.stats }, dex: { ...p.dex }, ach: [...(p.ach || [])] };
     return d;
   },
   async saveProgress() {

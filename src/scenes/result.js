@@ -1,6 +1,6 @@
 // 결과 화면
-import { PASSIVES, MAX_LV, CHARS, WEAPONS, EVOS, weaponIcon, lookOf } from '../data.js';
-import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime, save } from '../ui.js';
+import { PASSIVES, MAX_LV, CHARS, WEAPONS, EVOS, weaponIcon, lookOf, stageOf, boardId, BOARDS } from '../data.js';
+import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime, save, eul } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net } from '../net.js';
 
@@ -28,16 +28,18 @@ export class Result extends Phaser.Scene {
       this.tweens.add({ targets: b, scaleY: b.scaleY * 1.07, yoyo: true, repeat: -1, duration: r.won ? 260 : 620, ease: 'Sine.easeInOut' });
     }
     const g = this.add.graphics();
-    const who = (CHARS[r.char] || CHARS.chick).name;
-    txt(this, px, top + 98, r.won ? (r.king ? `${who}가 슬라임 킹까지 물리쳤어요!` : `${who}가 10분을 버텼어요!`) : r.quit ? '모은 황금 모이는 잘 챙겼어요' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
+    const S = stageOf(r.stage), who = (CHARS[r.char] || CHARS.chick).name;
+    txt(this, px, top + 98, r.won ? (r.king ? `${eul(S.bosses[5].name)} 물리쳤어요!` : `${who}가 10분을 버텼어요!`) : r.quit ? '모은 황금 모이는 잘 챙겼어요' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
     if (r.mode === 'hard') {
       const tag = txt(this, px + pw / 2 - 22, top + 24, '어려움', 15, '#ffffff', { stroke: '#e8557a', st: 5, ox: 1 });
       tag.setAngle(8);
     }
 
+    txt(this, px - pw / 2 + 22, top + 17, `${S.id}. ${S.name}`, 15, '#ffffff', { stroke: INK, st: 5, ox: 0 }).setAngle(-4);
+
     const rows = [
       ['버틴 시간', fmtTime(r.time), r.newTime],
-      ['물리친 슬라임', r.kills + '마리', r.newKills],
+      [S.id > 1 ? '물리친 적' : '물리친 슬라임', r.kills + '마리', r.newKills],
       ['도달 레벨', 'Lv ' + r.level, false],
       ['받은 황금 모이', r.cheat ? '시험 판' : '+' + r.coins, false],
     ];
@@ -79,8 +81,8 @@ export class Result extends Phaser.Scene {
       txt(this, x + 11, py0 + 10, String(lv), 13, '#ffffff', { stroke: INK, st: 4 });
     });
 
-    const d = save.data;
-    txt(this, px, top + ph - 153, `최고 기록  ${fmtTime(d.bestTime)}  ${d.bestKills}마리`, 17, '#9a827c');
+    const best = save.data[BOARDS[boardId(r.mode, r.stage)].best] || r;   // 이 스테이지·모드의 최고 판
+    txt(this, px, top + ph - 153, `최고 기록  ${fmtTime(best.time)}  ${best.kills}마리`, 17, '#9a827c');
 
     // 새로 열린 것 (친구, 어려움 모드)
     const achs = r.achs || [];
@@ -101,7 +103,7 @@ export class Result extends Phaser.Scene {
     this.net = txt(this, px, top + ph - 130, '', 18, '#e8557a');
     this.uploading = !!r.upload;
     this.newBest = r.newBest;
-    this.mode = r.mode || 'normal';
+    this.mode = r.mode || 'normal'; this.stage = S.id; this.board = boardId(this.mode, this.stage);
     if (r.upload) r.upload.then((n) => { this.uploading = false; this.failed = n === null && !!Net.user; this.netText(); });
     this.off = Net.onChange(() => this.netText());
     this.events.once('shutdown', () => this.off());
@@ -110,9 +112,9 @@ export class Result extends Phaser.Scene {
     button(this, px, top + ph - 84, pw - 60, 58, '한 판 더!', 0x7bd88f, () => this.again(), 28, () => Sound.play('click'));
     // 아래 줄: 순위표 / 자랑하기(공유) / 처음으로
     const bw = (pw - 60 - 16) / 3, by = top + ph - 30;
-    const brag = r.won ? `슬라임 파티에서 10분을 버텼어요! ${r.kills}마리 물리침. 같이 해요`
-      : `슬라임 파티에서 ${fmtTime(r.time)} 버티고 ${r.kills}마리 물리쳤어요! 같이 해요`;
-    button(this, px - bw - 8, by, bw, 42, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: this.mode }), 18, () => Sound.play('click'));
+    const brag = r.won ? `슬라임 파티 '${S.name}'에서 10분을 버텼어요! ${r.kills}마리 물리침. 같이 해요`
+      : `슬라임 파티 '${S.name}'에서 ${fmtTime(r.time)} 버티고 ${r.kills}마리 물리쳤어요! 같이 해요`;
+    button(this, px - bw - 8, by, bw, 42, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: this.mode, stage: this.stage }), 18, () => Sound.play('click'));
     button(this, px, by, bw, 42, '자랑하기', 0x8ecbff, () => this.scene.launch('Share', { text: brag }), 18, () => Sound.play('click'));
     button(this, px + bw + 8, by, bw, 42, '처음으로', 0xff8fab, () => this.home(), 18, () => Sound.play('click'));
   }
@@ -124,7 +126,7 @@ export class Result extends Phaser.Scene {
     else if (!Net.user) s = Net.state === 'ready' ? '로그인하면 순위표에 기록이 올라가요' : '';
     else if (this.uploading) s = '순위표에 올리는 중…';
     else if (this.failed) s = '기록은 모아 뒀다가 다음에 올릴게요';
-    else if (Net.runRank[this.mode]) s = `이번 판 ${this.mode === 'hard' ? '어려움 ' : ''}순위표 ${Net.runRank[this.mode]}위` + (this.newBest ? '  내 최고 기록!' : '');
+    else if (Net.runRank[this.board]) s = `이번 판 ${this.mode === 'hard' ? '어려움 ' : ''}순위표 ${Net.runRank[this.board]}위` + (this.newBest ? '  내 최고 기록!' : '');
     this.net.setText(s);
   }
 

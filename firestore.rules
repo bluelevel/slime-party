@@ -1,6 +1,6 @@
 rules_version = '2';
 // 슬라임 파티 규칙. main에 푸시하면 GitHub Actions가 Firebase에 자동으로 올린다.
-// - 순위표(scores: 보통, scores_hard: 어려움): 누구나 볼 수 있다. 로그인한 사람이 판마다 자기 문서(<uid>_<판 번호>)를 하나씩 만들고,
+// - 순위표(scores: 보통, scores_hard: 어려움, 2~5스테이지는 scores_s2·scores_s2_hard …): 누구나 볼 수 있다. 로그인한 사람이 판마다 자기 문서(<uid>_<판 번호>)를 하나씩 만들고,
 //   만든 뒤에는 같은 점수로 다시 보내기만 된다. 이름이 uid뿐인 문서는 19 버전까지의 최고 기록이라 좋아지는 쪽으로만 쓸 수 있다. 말이 안 되는 값(10분 초과, 점수 계산 불일치 등)은 받지 않는다
 // - 진행(users): 황금 모이·강화·친구들. 자기 것만 읽고 쓰며, 있는 강화·친구만, 받은 모이 합계는 줄거나 한 번에 2만 넘게 늘 수 없다
 // - 판 기록(runs)·오류 보고(errors): 로그인 없이도 새 문서만 만들 수 있다(읽기·고치기·지우기 불가). 모양과 크기를 엄격히 검사
@@ -21,7 +21,7 @@ service cloud.firestore {
     }
 
     function validProgress(d) {
-      return d.keys().hasOnly(['coins', 'earned', 'upg', 'chars', 'char', 'hard', 'mode', 'stats', 'dex', 'ach', 'updated'])
+      return d.keys().hasOnly(['coins', 'earned', 'upg', 'chars', 'char', 'hard', 'mode', 'stage', 'open', 'stats', 'dex', 'ach', 'updated'])
         && d.coins is int && d.coins >= 0 && d.coins <= 10000000
         && d.earned is int && d.earned >= d.coins && d.earned <= 100000000
         && d.upg is map && d.upg.keys().hasOnly(['hp', 'power', 'speed', 'magnet', 'xp', 'reroll', 'revive'])
@@ -31,9 +31,10 @@ service cloud.firestore {
         && d.char is string && d.char in d.chars
         && d.hard is bool
         && d.mode in ['normal', 'hard']
+        && count(d.get('stage', 1), 1, 5) && count(d.get('open', 1), 1, 5)
         && d.stats is map && d.stats.keys().hasOnly(['plays', 'kills', 'bosses', 'clears'])
         // 도감(만난 슬라임·진화 수)과 업적. 옛 버전은 안 보내므로 없어도 된다
-        && d.get('dex', {}) is map && d.get('dex', {}).size() <= 40
+        && d.get('dex', {}) is map && d.get('dex', {}).size() <= 120
         && d.get('ach', []) is list && d.get('ach', []).size() <= 60
         && d.updated == request.time;
     }
@@ -46,10 +47,10 @@ service cloud.firestore {
 
     // 판 기록 (game.js runRecord)
     function validRun(d) {
-      return d.keys().hasOnly(['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives',
+      return d.keys().hasOnly(['mode', 'stage', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives',
           'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg', 'ver', 'uid', 'created'])
         && d.keys().hasAll(['mode', 'char', 'time', 'kills', 'level', 'won', 'ver', 'uid', 'created'])
-        && d.mode in ['normal', 'hard'] && d.char in ['chick', 'duck', 'penguin']
+        && d.mode in ['normal', 'hard'] && count(d.get('stage', 1), 1, 5) && d.char in ['chick', 'duck', 'penguin']
         && num(d.time, 0, 600) && count(d.kills, 0, 99999) && count(d.level, 1, 999) && d.won is bool
         && count(d.get('bosses', 0), 0, 20) && count(d.get('power', 0), 0, 50) && count(d.get('coins', 0), 0, 20000)
         && d.get('upg', {}) is map && d.get('upg', {}).size() <= 12
@@ -85,11 +86,11 @@ service cloud.firestore {
     }
 
     match /{col}/{uid} {
-      allow read: if col in ['scores', 'scores_hard'];
-      allow create, update: if col in ['scores', 'scores_hard']
+      allow read: if col.matches('^scores(_s[2-5])?(_hard)?$');
+      allow create, update: if col.matches('^scores(_s[2-5])?(_hard)?$')
         && request.auth != null
         && validScore(request.resource.data)
-        && ((uid == request.auth.uid && (resource == null || request.resource.data.score >= resource.data.score))
+        && ((uid == request.auth.uid && col in ['scores', 'scores_hard'] && (resource == null || request.resource.data.score >= resource.data.score))
           || (uid.matches('^' + request.auth.uid + '_[a-z0-9]{8,16}$') && (resource == null || request.resource.data.score == resource.data.score)));
     }
 

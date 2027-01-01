@@ -1,7 +1,7 @@
 // 순위표: 모든 판 가운데 상위 50개를 10개씩. 구글 로그인하면 내 판이 매번 올라간다
 import { INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime } from '../ui.js';
 import { Sound } from '../audio.js';
-import { CLEAR_TIME } from '../data.js';
+import { CLEAR_TIME, STAGES, boardId } from '../data.js';
 import { Net } from '../net.js';
 
 const ROWS = 10, PAGES = 5;
@@ -13,17 +13,17 @@ export class Rank extends Phaser.Scene {
   create(data) {
     setupCam(this);
     this.mode = data && data.mode === 'hard' ? 'hard' : 'normal';
+    this.stage = (data && data.stage) || 1;
     const { w, h } = viewSize(this);
-    const pw = Math.min(w - 28, 384), ph = Math.min(h - SAFE.top - SAFE.bottom - 32, 640);
+    const pw = Math.min(w - 28, 384), ph = Math.min(h - SAFE.top - SAFE.bottom - 32, 690);
     const px = w / 2, top = SAFE.top + (h - SAFE.top - SAFE.bottom - ph) / 2;
     this.L = { pw, ph, px, top, left: px - pw / 2 };
     panel(this, { pw, ph, top, title: '순위표', color: 0xffc94d, icon: 'ui_trophy', headH: 56, titleY: 35 });
-    txt(this, px, top + 81, '오래 버틴 순서, 같으면 많이 물리친 순서   ★ 강화 단계', 14, '#9a827c');
     this.tabs = this.add.container(0, 0);
     this.drawTabs();
 
-    this.listY = top + 136;
-    this.rowH = Math.min(40, (ph - 136 - 186) / ROWS);
+    this.listY = top + 158;
+    this.rowH = Math.min(40, (ph - 158 - 180) / ROWS);
     this.list = this.add.container(0, 0);
     this.msg = txt(this, px, this.listY + this.rowH * ROWS / 2, '', 19, '#9a827c', { wrap: pw - 60 });
 
@@ -39,8 +39,17 @@ export class Rank extends Phaser.Scene {
   }
 
   drawTabs() {
-    const { px, top, pw } = this.L, bw = Math.min(120, (pw - 124) / 2), y = top + 108;
+    const { px, top, pw } = this.L, bw = Math.min(120, (pw - 124) / 2), y = top + 130;
     this.tabs.removeAll(true);
+    const change = (o) => { Object.assign(this, o); this.page = 0; Sound.play('click'); this.rows = null; this.drawTabs(); this.drawList(); this.fetchRows(true); };
+    // 윗줄: 스테이지 다섯 곳
+    const sw = (pw - 28) / STAGES.length;
+    STAGES.forEach((s, i) => {
+      const on = this.stage === s.id, x = px + (i - 2) * sw, y1 = top + 90, g = this.add.graphics();
+      g.fillStyle(on ? 0x8ecbff : 0xf1e4d2, 1); g.fillRoundedRect(x - sw / 2 + 2, y1 - 16, sw - 4, 32, 14); g.lineStyle(on ? 3 : 2, INKX, on ? 1 : 0.35); g.strokeRoundedRect(x - sw / 2 + 2, y1 - 16, sw - 4, 32, 14);
+      this.tabs.add([g, txt(this, x, y1, `${s.id} ${s.short}`, 16, on ? '#ffffff' : '#9a827c', on ? { stroke: INK, st: 4 } : {}),
+        this.add.zone(x, y1, sw, 38).setInteractive({ useHandCursor: true }).on('pointerup', () => { if (this.stage !== s.id) change({ stage: s.id }); })]);
+    });
     [['normal', '보통'], ['hard', '어려움']].forEach(([m, label], i) => {
       const on = this.mode === m, x = px + (i ? bw / 2 + 4 : -bw / 2 - 4);
       const g = this.add.graphics();
@@ -49,9 +58,7 @@ export class Rank extends Phaser.Scene {
       const t = txt(this, x, y, label, 17, on ? '#ffffff' : '#9a827c', on ? { stroke: INK, st: 4 } : {});
       const z = this.add.zone(x, y, bw, 40).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
-        if (this.mode === m) return;
-        this.mode = m; this.page = 0; Sound.play('click');
-        this.rows = null; this.drawTabs(); this.drawList(); this.fetchRows(true);
+        if (this.mode !== m) change({ mode: m });
       });
       this.tabs.add([g, t, z]);
     });
@@ -61,9 +68,9 @@ export class Rank extends Phaser.Scene {
     if (this.loading && !force) return;
     if (Net.state !== 'ready') { this.drawList(); return; }
     this.loading = true;
-    const mode = this.mode, ticket = (this.ticket = (this.ticket || 0) + 1);
+    const board = boardId(this.mode, this.stage), ticket = (this.ticket = (this.ticket || 0) + 1);
     let rows = null, err = false;
-    try { rows = await Net.top(ROWS * PAGES, mode); } catch (e) { err = true; }
+    try { rows = await Net.top(ROWS * PAGES, board); } catch (e) { err = true; }
     if (ticket !== this.ticket) return;          // 그 사이 탭을 바꿨으면 버린다
     this.loading = false;
     this.rows = rows; this.err = err;
@@ -72,7 +79,7 @@ export class Rank extends Phaser.Scene {
 
   // 탭 양옆의 앞쪽·뒤쪽 화살표
   drawPager() {
-    const { px, pw, top } = this.L, y = top + 108, n = this.rows && !this.err ? Math.ceil(this.rows.length / ROWS) : 0;
+    const { px, pw, top } = this.L, y = top + 130, n = this.rows && !this.err ? Math.ceil(this.rows.length / ROWS) : 0;
     this.pager.removeAll(true);
     if (n < 2) return;
     for (const d of [-1, 1]) {
@@ -104,7 +111,7 @@ export class Rank extends Phaser.Scene {
       this.row(y, first + i + 1, r, isMe);
     });
     // 이 쪽에 내 기록이 없으면 내 최고 기록을 아래에 보여 준다
-    const myRank = Net.myRank[this.mode], best = Net.myBest[this.mode];
+    const board = boardId(this.mode, this.stage), myRank = Net.myRank[board], best = Net.myBest[board];
     if (Net.user && !meShown && myRank && best) {
       const y = this.listY + rows.length * rh + rh / 2 + 6;
       const dots = txt(this, this.L.px, y - rh / 2 + 2, '· · ·', 16, '#c9b4ad');

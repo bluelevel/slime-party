@@ -1,9 +1,10 @@
 // 삐약이 둥지: 황금 모이로 영구 강화를 사고, 함께할 친구를 고르고, 도감과 업적을 본다
-import { UPGRADES, CHARS, DEX, ACHS, upgradeText } from '../data.js';
+import { UPGRADES, CHARS, DEX, ACHS, STAGES, upgradeText } from '../data.js';
 import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
+import { makeStageArt } from '../mobs.js';
 
 export class Nest extends Phaser.Scene {
   constructor() { super('Nest'); }
@@ -58,7 +59,7 @@ export class Nest extends Phaser.Scene {
       const t = txt(this, x + tw / 2 + 11, ty, label, 17, on ? INK : '#9a827c'), ic = this.add.image(t.x - t.width / 2 - 12, ty, icon);
       ic.setScale(21 / ic.height).setAlpha(on ? 1 : 0.55);
       const z = this.add.zone(x + tw / 2, ty, tw, 44).setInteractive({ useHandCursor: true });
-      z.on('pointerup', () => { if (this.tab !== id) { this.tab = id; Sound.play('click'); this.draw(); } });
+      z.on('pointerup', () => { if (this.tab !== id) { this.tab = id; this.page = 0; this.pick = null; Sound.play('click'); this.draw(); } });
       this.tabs.add([tg, ic, t, z]);
     });
 
@@ -68,14 +69,22 @@ export class Nest extends Phaser.Scene {
     ({ upg: this.drawUpgrades, chars: this.drawChars, dex: this.drawDex, ach: this.drawAchs })[this.tab].call(this);
   }
 
-  // 도감: 만난 것만 보이고, 누르면 아래에 설명
+  // 도감: 스테이지마다 한 쪽, 마지막 쪽은 아이템과 진화. 만난 것만 보이고, 누르면 아래에 설명
   drawDex() {
-    const { top, ph, left, pw } = this.L, dex = Prog.d.dex;
-    const cols = 5, rows = Math.ceil(DEX.length / cols), y0 = top + 158, infoH = 62;
-    const cw = (pw - 28) / cols, rh = Math.min(104, (ph - 158 - 70 - infoH) / rows);
+    const { top, ph, left, pw } = this.L, dex = Prog.d.dex, pages = STAGES.length + 1, pg = this.page + 1;
+    makeStageArt(this, pg <= STAGES.length ? pg : 1);
+    const list = DEX.filter((x) => x.page === pg), cols = 4, rows = 4, y0 = top + 196, infoH = 62;
+    const cw = (pw - 28) / cols, rh = Math.min(104, (ph - 196 - 70 - infoH) / rows);
     const g = this.add.graphics();
     this.body.add(g);
-    DEX.forEach((x, i) => {
+    const ty = top + 174, all = list.filter((d) => dex[d.id]).length;
+    this.body.add(txt(this, left + pw / 2, ty, `${pg <= STAGES.length ? `${pg}. ${STAGES[pg - 1].name}` : '아이템과 진화'}  ${all}/${list.length}`, 19, INK));
+    for (const s of [-1, 1]) {
+      const to = (this.page + s + pages) % pages, x = left + pw / 2 + s * (pw / 2 - 36);
+      g.fillStyle(0xffc94d, 1); g.fillCircle(x, ty, 17); g.lineStyle(3, INKX, 1); g.strokeCircle(x, ty, 17); g.fillStyle(INKX, 1); g.fillTriangle(x + s * 8, ty, x - s * 4, ty - 8, x - s * 4, ty + 8);
+      this.body.add(this.add.zone(x, ty, 54, 42).setInteractive({ useHandCursor: true }).on('pointerup', () => { this.page = to; this.pick = null; Sound.play('click'); this.draw(); }));
+    }
+    list.forEach((x, i) => {
       const cx = left + 14 + (i % cols + 0.5) * cw, cy = y0 + (Math.floor(i / cols) + 0.5) * rh, n = dex[x.id] || 0, sel = this.pick === x.id;
       g.fillStyle(sel ? 0xfff0c9 : n ? 0xffffff : 0xf1e4d2, 1); g.fillRoundedRect(cx - cw / 2 + 3, cy - rh / 2 + 3, cw - 6, rh - 6, 14);
       g.lineStyle(sel ? 3 : 2, sel ? 0xe8a33d : INKX, sel ? 1 : 0.35); g.strokeRoundedRect(cx - cw / 2 + 3, cy - rh / 2 + 3, cw - 6, rh - 6, 14);

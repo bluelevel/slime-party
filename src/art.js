@@ -7,7 +7,7 @@ const TAU = Math.PI * 2;
 export const NUM = { w: 46, h: 60, size: 48, tight: -14 };   // 피해 숫자 글꼴 칸 (실제 픽셀). tight: 글자 사이
 export const BIG = 2.6;   // 첫 화면용 큰 그림 배율
 
-function tex(scene, key, w, h, draw) {
+export function tex(scene, key, w, h, draw) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const t = scene.textures.createCanvas(key, Math.ceil(w * S), Math.ceil(h * S));
   const c = t.getContext();
@@ -18,10 +18,10 @@ function tex(scene, key, w, h, draw) {
   t.refresh();
 }
 
-function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
-function circle(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); }
+export function rr(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+export function circle(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); }
 
-function starPath(c, x, y, r, inner = 0.45, rot = 0, n = 5) {
+export function starPath(c, x, y, r, inner = 0.45, rot = 0, n = 5) {
   c.beginPath();
   for (let k = 0; k < n * 2; k++) {
     const a = rot + k * Math.PI / n - Math.PI / 2, d = k % 2 ? r * inner : r;
@@ -36,6 +36,25 @@ function heartPath(c, x, y, s) {
   c.bezierCurveTo(x - s * 1.15, y - s * 0.1, x - s * 0.5, y - s * 0.95, x, y - s * 0.3);
   c.bezierCurveTo(x + s * 0.5, y - s * 0.95, x + s * 1.15, y - s * 0.1, x, y + s * 0.62);
   c.closePath();
+}
+
+export function bandOn(c, cx, cy, s, lw) {
+  // 대장: 빨간 머리띠와 매듭
+  c.fillStyle = '#ff4d6d'; c.strokeStyle = INK; c.lineWidth = lw * 0.8;
+  c.beginPath(); c.moveTo(cx + s * 0.72, cy - s * 0.5); c.lineTo(cx + s * 1.16, cy - s * 0.82); c.lineTo(cx + s * 1.08, cy - s * 0.46); c.lineTo(cx + s * 1.2, cy - s * 0.2); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(cx - s * 0.74, cy - s * 0.42); c.quadraticCurveTo(cx, cy - s * 0.72, cx + s * 0.74, cy - s * 0.42); c.lineTo(cx + s * 0.62, cy - s * 0.66); c.quadraticCurveTo(cx, cy - s * 0.98, cx - s * 0.62, cy - s * 0.66); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#ffd84a'; starPath(c, cx, cy - s * 0.74, s * 0.17, 0.5, -Math.PI / 2, 5); c.fill();
+}
+export function crownOn(c, cx, cy, s, lw) {
+  c.strokeStyle = INK;
+  const w = s * 0.9, h = s * 0.5, by = cy - s * 0.82, bx = cx - w / 2;
+  c.fillStyle = '#ffd84a'; c.lineWidth = lw * 0.9;
+  c.beginPath();
+  c.moveTo(bx, by); c.lineTo(bx, by - h * 0.55); c.lineTo(bx + w * 0.25, by - h * 0.2);
+  c.lineTo(bx + w * 0.5, by - h); c.lineTo(bx + w * 0.75, by - h * 0.2); c.lineTo(bx + w, by - h * 0.55);
+  c.lineTo(bx + w, by); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = '#ff6b8b';
+  circle(c, cx, by - h * 0.32, s * 0.07); c.fill();
 }
 
 export function drawSlime(c, cx, cy, s, col, o = {}) {
@@ -136,27 +155,12 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
     if (!o.hurt) { c.fillStyle = '#ff8fab'; c.beginPath(); c.ellipse(cx + s * 0.04, cy + s * 0.36, s * 0.1, s * 0.15, 0, 0, TAU); c.fill(); c.stroke(); }
     c.strokeStyle = '#b9a7ff'; c.lineWidth = 2.4; c.beginPath(); c.ellipse(cx, cy - s * 1.04, s * 0.42, s * 0.12, 0, 0, TAU); c.stroke();
   }
-  if (o.band) {
-    // 대장: 빨간 머리띠와 매듭
-    c.fillStyle = '#ff4d6d'; c.strokeStyle = INK; c.lineWidth = lw * 0.8;
-    c.beginPath(); c.moveTo(cx + s * 0.72, cy - s * 0.5); c.lineTo(cx + s * 1.16, cy - s * 0.82); c.lineTo(cx + s * 1.08, cy - s * 0.46); c.lineTo(cx + s * 1.2, cy - s * 0.2); c.closePath(); c.fill(); c.stroke();
-    c.beginPath(); c.moveTo(cx - s * 0.74, cy - s * 0.42); c.quadraticCurveTo(cx, cy - s * 0.72, cx + s * 0.74, cy - s * 0.42); c.lineTo(cx + s * 0.62, cy - s * 0.66); c.quadraticCurveTo(cx, cy - s * 0.98, cx - s * 0.62, cy - s * 0.66); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#ffd84a'; starPath(c, cx, cy - s * 0.74, s * 0.17, 0.5, -Math.PI / 2, 5); c.fill();
-  }
+  if (o.band) bandOn(c, cx, cy, s, lw);
   if (o.leaf) {
     c.fillStyle = '#7bd88f'; c.lineWidth = 2;
     c.beginPath(); c.ellipse(cx + s * 0.18, cy - s * 0.98, s * 0.26, s * 0.12, -0.5, 0, TAU); c.fill(); c.stroke();
   }
-  if (o.crown) {
-    const w = s * 0.9, h = s * 0.5, by = cy - s * 0.82, bx = cx - w / 2;
-    c.fillStyle = '#ffd84a'; c.lineWidth = lw * 0.9;
-    c.beginPath();
-    c.moveTo(bx, by); c.lineTo(bx, by - h * 0.55); c.lineTo(bx + w * 0.25, by - h * 0.2);
-    c.lineTo(bx + w * 0.5, by - h); c.lineTo(bx + w * 0.75, by - h * 0.2); c.lineTo(bx + w, by - h * 0.55);
-    c.lineTo(bx + w, by); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = '#ff6b8b';
-    circle(c, cx, by - h * 0.32, s * 0.07); c.fill();
-  }
+  if (o.crown) crownOn(c, cx, cy, s, lw);
 }
 
 // 새 친구들: 같은 몸틀에 색과 부리·머리 모양만 다르게

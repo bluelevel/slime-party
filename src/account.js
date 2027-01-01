@@ -2,8 +2,9 @@
 // save.data에는 지금 쓰는 사람의 것만 두고, 나머지는 save.data.accounts[uid]에 넣어 둔다 ('' = 로그인 안 함)
 import { save } from './ui.js';
 import { Prog } from './prog.js';
+import { BOARDS } from './data.js';
 
-const EMPTY = { prog: null, bestRun: null, bestRunHard: null, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, run: null, rankQ: null };
+const EMPTY = { prog: null, ...Object.fromEntries(Object.values(BOARDS).map((b) => [b.best, null])), bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, run: null, rankQ: null };
 
 export const Account = {
   rev: 0,   // 사람이 바뀔 때마다 1 오른다 (화면이 다시 그릴지 판단)

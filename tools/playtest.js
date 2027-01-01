@@ -282,13 +282,13 @@ fs.mkdirSync(out, { recursive: true });
       g.weapons = keepW; g.passives = keepP; g.recalc(); g.pending = 0; g.banner = null;
 
       // 6) 순위표 (가짜 서버): 점수 계산, 올리기, 순위, 더 나쁜 기록으로 덮어쓰지 않기, 모드별로 따로
-      const { Net, scoreOf, COL } = await import('/src/net.js');
+      const { Net, scoreOf } = await import('/src/net.js'), { BOARDS } = await import('/src/data.js');
       const { save } = await import('/src/ui.js');
       const { Prog } = await import('/src/prog.js');
       const D = await import('/src/data.js');
       await Net.signIn();
 const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'bestRun'; if (!save.data[k] || scoreOf(run) > scoreOf(save.data[k])) save.data[k] = { ...run, power }; Net.queueRun(run, power); return Net.upload(run.mode); };
-      const my = (m) => [...Net.fake.store[COL[m]].entries()].filter(([id]) => Net.isMine(id)).map(([, d]) => d);
+      const my = (m) => [...Net.fake.store[BOARDS[m].col].entries()].filter(([id]) => Net.isMine(id)).map(([, d]) => d);
       save.data.bestRun = null; save.data.bestRunHard = null; save.data.sent = {}; save.data.rankQ = [];
       const rank = await end({ mode: 'normal', time: 600.7, kills: 10, level: 9, won: false }, 3), mine = my('normal')[0];
       out.push([mine && mine.score === 600 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
@@ -400,10 +400,11 @@ const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'b
     // 13) 모션 그림: 걷기 2장·맞은 얼굴이 있고, 상황에 맞게 바뀌는지
     results.push(...await p.evaluate(async () => {
       const out = [];
-      const { CHARS, ENEMIES, BOSSES, LOOKS } = await import('/src/data.js');
+      const { CHARS, ENEMIES, STAGES, LOOKS } = await import('/src/data.js');
       const G = window.__game, g = G.scene.getScene('Game'), T = G.textures;
       const need = [...Object.values(CHARS).flatMap((c) => ['', '_t1', '_t2', '_t3'].flatMap((t) => ['', '_blink', '_walk1', '_walk2', '_hurt'].map((s) => c.tex + t + s))),
-        ...[...Object.values(ENEMIES), ...BOSSES].flatMap((d) => [d.tex, d.tex + '_hurt'])];
+        ...[...Object.values(ENEMIES), ...STAGES.flatMap((s) => s.bosses)].flatMap((d) => [d.tex, d.tex + '_hurt'])];
+      const Mob = await import('/src/mobs.js'); for (const s of STAGES) Mob.makeStageArt(g, s.id);
       const missing = need.filter((k) => !T.exists(k));
       out.push([!missing.length, `모션 그림 ${need.length}장 준비${missing.length ? ' → 없음: ' + missing.join(', ') : ''}`]);
       // 실제 시간 대신 프레임을 직접 돌린다 (레벨 업 창이 떠서 게임이 멈춰도 결과가 같게)
@@ -504,7 +505,7 @@ const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'b
 
       g.dbg.god = false; g.p.hurtCd = 0; g.p.hp = 999; g.hurtPlayer(1, 'grape'); g.dbg.god = true; g.p.hp = g.p.maxHp;
       const rec = g.runRecord({ time: 123.456, kills: 77, level: 9, won: false, coins: 31 });
-      const runKeys = ['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives', 'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg'];
+      const runKeys = ['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives', 'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg', 'stage'];
       const ints = (m) => Object.values(m).every(Number.isInteger);
       out.push([Object.keys(rec).every((k) => runKeys.includes(k)) && rec.time === 123.5 && rec.cause === 'grape' && rec.picks.length > 0
         && ints(rec.upg) && ints(rec.weapons) && ints(rec.dmg) && Object.keys(rec.tune).length <= 20 && typeof rec.tune.spawn_mult === 'number',
@@ -778,7 +779,8 @@ const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'b
 
     // 20) 도감과 업적: 한 번만 주고, 옛 버전이 저장한 서버 진행을 받아와도 지워지지 않음
     const da = await p.evaluate(async () => {
-      const { Prog } = await import('/src/prog.js'), { ACHS, DEX } = await import('/src/data.js'), keep = JSON.parse(JSON.stringify(Prog.d));
+      const { Prog } = await import('/src/prog.js'), { ACHS, DEX } = await import('/src/data.js'), Mob = await import('/src/mobs.js'), keep = JSON.parse(JSON.stringify(Prog.d));
+      for (let n = 2; n <= 5; n++) Mob.makeStageArt(window.__game.scene.getScene('Game'), n);
       Prog.replace({}); const run = { time: 60, kills: 40, level: 31, bosses: 1, won: false, mode: 'normal', seen: { mint: 30, boss1: 1, evo_star: 1, zzz: 5 } };
       const a = Prog.finishRun(run), b = Prog.finishRun(run), want = ACHS.filter((x) => ['first', 'boss1', 'evo1', 'lv30'].includes(x.id)).reduce((n, x) => n + x.coins, 0);
       const r = { a: a.achCoins, want, b: b.achs.length, sum: Prog.d.coins === a.coins + b.coins + a.achCoins, mint: Prog.d.dex.mint, junk: 'zzz' in Prog.d.dex, n: DEX.length, tex: DEX.every((x) => window.__game.textures.exists(x.tex)) };
@@ -788,6 +790,77 @@ const end = (run, power) => { const k = run.mode === 'hard' ? 'bestRunHard' : 'b
     });
     results.push([da.a === da.want && da.b === 0 && da.sum && da.mint === 60 && !da.junk && da.tex, `업적: 모이 +${da.a}을 한 번만 줌, 도감 ${da.n}칸 그림 있음`]);
     results.push([da.merged, '도감·업적: 서버 진행을 받아와도 합쳐서 남김']);
+
+    // 21) 스테이지: 난이도가 차례로 오르고, 적·보스·기술·사건이 모두 제대로 돌아가는지
+    results.push(...await p.evaluate(async () => {
+      const out = [], D = await import('/src/data.js'), { Prog } = await import('/src/prog.js'), { Net } = await import('/src/net.js'), { save } = await import('/src/ui.js'), { RunSave } = await import('/src/run.js');
+      const G = window.__game, g = G.scene.getScene('Game'), p2 = g.p, T = G.textures; G.loop.stop();
+      const keep = JSON.parse(JSON.stringify(Prog.d)), god = g.dbg.god; g.dbg.god = false; g.over = false; p2.look = 0;
+      const ids = ['hp', 'dmg', 'spawn', 'speed', 'coin'], power = D.STAGES.map((s) => s.hp * s.dmg * s.spawn * s.speed);
+      out.push([D.STAGES.length === 5 && ids.every((k) => D.STAGES.every((s, i) => !i || s[k] > D.STAGES[i - 1][k])), `스테이지 ${D.STAGES.length}곳: 갈수록 체력·피해·등장·빠르기·모이가 모두 커짐 (합친 세기 ${power.map((x) => x.toFixed(1)).join(' → ')})`]);
+      const step = (sec, f) => { for (let i = 0; i < sec * 30; i++) { g.t += 1 / 30; g.updateEvent(1 / 30); g.updateEnemies(1 / 30); g.updateSpits(1 / 30); g.updateFalls(1 / 30); g.updateBeams(1 / 30); g.compact(); p2.hurtCd = Math.max(0, p2.hurtCd - 1 / 30); p2.slowT = Math.max(0, (p2.slowT || 0) - 1 / 30); if (f) f(i); } };
+      const reset = (t = 100) => {
+        g.enemies.forEach((e) => e.alive && g.killEnemy(e, false)); g.compact(); g.weapons = {}; g.recalc(); g.t = t; g.ev = null; g.iceT = 0; g.slowMo = 0;
+        g.spits.forEach((s) => s.img.destroy()); g.spits = []; g.falls.forEach((f) => { f.warn.destroy(); f.img.destroy(); }); g.falls = []; g.beams.forEach((b) => b.lane.destroy()); g.beams = [];
+        p2.x = p2.y = 0; p2.hp = p2.maxHp = 1e5; p2.hurtCd = p2.safeT = p2.slowT = p2.starT = 0; g.updateCamera(); g.buildGrid();
+      };
+      const names = new Set(), all = D.STAGES.slice(1).flatMap((s) => [...s.mobs, ...s.mobs.map((id) => D.ENEMIES[id].into).filter(Boolean)]);
+      out.push([new Set(D.STAGES.flatMap((s) => s.mobs)).size === 40 && new Set(D.STAGES.flatMap((s) => s.bosses.map((b) => b.name))).size === 30, '스테이지마다 적 8종·보스 6마리가 서로 다름']);
+      for (const s of D.STAGES.slice(1)) {
+        g.useStage(s.id);
+        const bad = [];
+        for (const id of new Set([...s.mobs, ...s.mobs.map((m) => D.ENEMIES[m].into).filter(Boolean)])) {
+          reset(); const e = g.spawnEnemy(id, 260, 0), tex = new Set(); e.hp = e.maxHp = 1e6; let near = 1e9, act = 0;
+          step(11, () => { if (!e.alive) return; tex.add(e.img.texture.key); near = Math.min(near, Math.hypot(e.x - p2.x, e.y - p2.y)); act = Math.max(act, g.spits.length); });
+          const hurt = 1e5 - p2.hp; if (!(hurt > 0)) bad.push(id + ' 안 닿음(' + Math.round(near) + ')');
+          for (const k of tex) for (const q of ['', '_hurt', '_ice']) { const f = k.replace(/_(hurt|ice)$/, '') + q; if (!T.exists(f)) bad.push(f); }
+        }
+        for (const id of s.mobs.slice(0, 3)) for (const q of ['', '_hurt', '_ice']) if (!T.exists('lead_' + id + q)) bad.push('lead_' + id + q);
+        for (const t of [30, 150, 300, 500]) for (const id of [D.leadType(t, s.id), D.swarmType(t, s.id)]) if (!s.mobs.includes(id) || (id === D.leadType(t, s.id) && !T.exists('lead_' + id))) bad.push(`${t}초 ${id}`);
+        out.push([!bad.length, `${s.name}: 적이 모두 다가와 부딪치고 그림이 다 있음 ${bad.join(', ')}`]);
+        // 보스: 기술을 한 바퀴 다 쓰고, 가만히 있으면 다친다. 잡으면 도감에 오른다
+        const miss = [];
+        for (const b of s.bosses) {
+          reset(b.at); g.seen = {}; const e = g.spawnBoss(b, true), used = new Set(), h0 = p2.hp; e.x = 200; e.y = 0; if (!names.has(b.moves.join())) names.add(b.moves.join());
+          step(b.moves.length * 7, () => { if (e.boss.state !== 'chase') used.add(e.boss.move); if (e.boss.state === 'chase' && e.boss.timer > 0.3) e.boss.timer = 0.3; if (g.enemies.length > 30) g.enemies.forEach((o) => { if (!o.boss) g.killEnemy(o, false); }); });
+          if (!b.moves.every((m) => typeof g['boss_' + m] === 'function' && (used.has(m) || m === 'pull' && used.has('ring')))) miss.push(`${b.name}(${[...used]})`);
+          if (!(p2.hp < h0) || !T.exists(b.tex + '_hurt')) miss.push(b.name + ' 피해 없음');
+          g.enemies.filter((o) => o.boss).forEach((o) => g.killEnemy(o)); if (g.seen[b.tex] !== 1 || !D.DEX.some((x) => x.id === b.tex)) miss.push(b.name + ' 도감');
+        }
+        out.push([!miss.length, `${s.name}: 보스 ${s.bosses.length}마리가 기술을 모두 씀 ${miss.join(', ')}`]);
+        // 사건
+        reset(); const e = g.spawnEnemy(s.mobs[2], 180, 60); e.hp = e.maxHp = 1e6; g.startEvent(); const kind = g.ev.kind, x0 = p2.x, hp0 = p2.hp; let falls = 0, dark = false; step(D.EVENT[kind] + 1.6, () => { falls = Math.max(falls, g.falls.length); g.updateSky(412, 915); dark = dark || (g.sky.fillColor & 255) < 130; });
+        out.push([kind === s.event && !g.ev && (kind === 'wave' ? Math.abs(p2.x - x0) > 40 : kind === 'dark' ? dark : kind === 'meteor' ? falls > 2 : true), `${s.name} 사건 ${kind}: 일어났다가 끝남`]);
+      }
+      // 새 보스 기술은 걸어서 피할 수 있다: 다가온 것만 보고 비키는 간단한 봇
+      const dodge = (move, sid, bot) => { g.useStage(sid); const b = g.BOSSES.find((x) => x.moves.includes(move)); let n = 0; for (let k = 0; k < 8; k++) { reset(); const e = g.spawnBoss(b, true); e.x = 0; e.y = -190; e.speed = 0; e.boss.def = { ...b, moves: [move], split: false, keep: 0 }; e.boss.timer = 0; let used = false; step(5, () => { if (e.boss.state !== 'chase') used = true; else if (used) e.boss.timer = 9; if (bot) bot(e); }); n += p2.hp < 1e5 ? 1 : 0; } return n; };
+      const flee = () => {   // 여덟 방향 가운데 잠시 뒤에 가장 안전한 쪽
+        let best = -1e9, bx = 0, by = 0;
+        for (let i = -1; i < 16; i++) {
+          const x = i < 0 ? 0 : Math.cos(i * 0.3927), y = i < 0 ? 0 : Math.sin(i * 0.3927); let v = i < 0 ? 0.02 : 0;
+          for (const t of [0.1, 0.25, 0.45, 0.7]) { const qx = p2.x + x * p2.speed * t, qy = p2.y + y * p2.speed * t; for (const s of g.spits) { const d = Math.hypot(s.x + s.vx * t - qx, s.y + s.vy * t - qy) - s.r - 13; if (d < 16) v -= (d < 2 ? 6 : 1) / (1 + t * 3); } for (const B of g.beams) { const dx = qx - B.x, dy = qy - B.y, al = dx * Math.cos(B.a) + dy * Math.sin(B.a), pe = Math.abs(dy * Math.cos(B.a) - dx * Math.sin(B.a)); if (al > 0 && pe < 26) v -= (26 - pe) / 20; } for (const e of g.enemies) { const d = Math.hypot(e.x - qx, e.y - qy) - e.r - 13; if (d < 30) v -= d < 4 ? 6 : 1; } }
+          if (v > best) { best = v; bx = x; by = y; }
+        }
+        p2.x += bx * p2.speed / 30; p2.y += by * p2.speed / 30;
+      };
+      for (const [m, sid] of [['wall', 2], ['big', 3], ['blink', 4], ['beam', 5], ['pull', 5]]) { const stay = dodge(m, sid, null), away = dodge(m, sid, flee); out.push([stay > 0 && away <= 2, `보스 기술 ${m}: 가만히 있으면 8번 중 ${stay}번, 피하면 ${away}번 맞음`]); }
+      // 해골은 두 번 쓰러뜨려야 한다, 껍데기는 피해 1/4, 해파리는 느려짐
+      g.useStage(4); reset(); let e = g.spawnEnemy('bones', 300, 0); const k0 = g.kills; g.killEnemy(e); const up = e.alive && g.kills === k0; e.q = 0; step(2.3); const rose = !e.ghost && e.lie <= 0; g.killEnemy(e); out.push([up && rose && !e.alive && g.kills === k0 + 1, '해골: 쓰러졌다가 한 번만 다시 일어남']);
+      g.useStage(2); reset(); e = g.spawnEnemy('turtle', 300, 0); e.hp = e.maxHp = 1e6; const rnd = Math.random; Math.random = () => 0.5; g.hitEnemy(e, 100); const d1 = 1e6 - e.hp; e.shell = true; g.hitEnemy(e, 100); const d2 = 1e6 - e.hp - d1; Math.random = rnd; out.push([Math.abs(d2 / d1 - 0.25) < 0.02, `거북 껍데기: 피해 ${d1} → ${d2}`]);
+      reset(); e = g.spawnEnemy('jelly', 8, 0); step(0.1); out.push([p2.slowT > 0.5, '해파리: 닿으면 잠깐 느려짐']);
+      // 해금: 5분 버티면 다음 곳이 열리고, 잠긴 곳은 고를 수 없다. 순위표·최고 기록은 스테이지마다 따로
+      Prog.replace({}); Prog.setStage(3); const lock = Prog.d.stage; const r1 = Prog.finishRun({ time: 299, kills: 1, won: false, mode: 'normal', stage: 1 }), o1 = Prog.d.open, r2 = Prog.finishRun({ time: 300, kills: 1, won: false, mode: 'normal', stage: 1 }), o2 = Prog.d.open; Prog.finishRun({ time: 600, kills: 1, won: true, mode: 'normal', stage: 1 }); const o3 = Prog.d.open; Prog.setStage(2);
+      out.push([lock === 1 && o1 === 1 && o2 === 2 && o3 === 2 && Prog.d.stage === 2 && r2.unlocked.some((x) => x.includes('조개 바닷가')) && !r1.unlocked.length, `스테이지 해금: 5분 버티면 다음 곳만 열림 (${r2.unlocked.join()})`]);
+      Prog.replace({ stats: { clears: 1 }, open: 0 }); const mig = Prog.d.open; Prog.replace({ open: 4, stage: 9 }); const cap = Prog.d.stage; Prog.take({ earned: 9e4, coins: 1, open: 2 }); out.push([mig === 2 && cap === 4 && Prog.d.open === 4, '스테이지 해금: 옛 저장은 클리어했으면 2까지, 서버 진행을 받아와도 열린 곳은 그대로']);
+      const cols = Object.values(D.BOARDS).map((b) => b.col); await Net.signIn(); save.data.rankQ = []; Net.queueRun({ mode: 'hard', stage: 3, time: 77, kills: 5, level: 3 }, 0); await Net.upload('hard3');
+      out.push([new Set(cols).size === 10 && [...Net.fake.store.scores_s3_hard.values()].some((d) => d.score === 7700005 && !('mode' in d) && !('stage' in d)), `순위표 ${cols.length}개: 스테이지·모드마다 따로 올라감`]);
+      // 저장과 이어서 하기에 스테이지와 보스가 남는다. 스테이지가 없는 옛 저장은 1
+      g.useStage(3); reset(200); g.spawnBoss(g.BOSSES[1], true); const snap = JSON.parse(JSON.stringify(g.snapshot())); reset(); g.boss = null; g.useStage(1); g.restore(snap); const back = g.stage === 3 && g.boss && g.boss.boss.def.name === '올빼미 대왕' && g.hard.hp === D.hardOf(g.mode, 3).hp; delete snap.stage; snap.enemies = []; reset(); g.restore(snap);
+      out.push([back && g.stage === 1, '이어서 하기: 스테이지와 보스가 그대로, 옛 저장은 첫 스테이지']);
+      const rec = g.runRecord({ time: 1, kills: 1, level: 1, won: false, coins: 0 }); out.push([rec.stage === 1 && D.DEX.length <= 120 && D.DEX.every((x) => T.exists(x.tex) && x.page >= 1 && x.page <= 6), `판 기록에 스테이지, 도감 ${D.DEX.length}칸 그림과 쪽`]);
+      reset(); g.dbg.god = god; Prog.replace(keep); RunSave.clear(); save.data.rankQ = []; G.loop.start(G.loop.callback);
+      return out;
+    }));
 
     const fails = results.filter(([ok]) => !ok);
     results.forEach(([ok, msg]) => { if (!ok || process.env.VERBOSE) console.log((ok ? 'PASS ' : 'FAIL ') + msg); });

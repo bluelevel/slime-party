@@ -5,32 +5,38 @@ import { Prog } from '../prog.js';
 import { Net } from '../net.js';
 import { Update } from '../update.js';
 import { BIG } from '../art.js';
-import { CHARS, TUNE, UPGRADES } from '../data.js';
+import { CHARS, TUNE, UPGRADES, STAGES, BOARDS, UNLOCK_TIME, stageOf, boardId } from '../data.js';
+import { makeStageArt } from '../mobs.js';
 import { RunSave } from '../run.js';
 import { Account } from '../account.js';
 
 export class Title extends Phaser.Scene {
   constructor() { super('Title'); }
 
-  create() {
+  create(data) {
     this.leaving = false;
+    if (RunSave.get() && !RunSave.canResume()) this.toast = RunSave.settle();   // 너무 오래됐거나 이미 끝난 판이면 모이만 받는다
+    const run = RunSave.canResume() ? RunSave.get() : null, quick = !!(data && data.stage);
+    // 보고 있는 스테이지 (잠긴 곳도 구경은 할 수 있다). 하던 판이 있으면 그 판의 스테이지
+    const S = this.S = stageOf(run ? run.stage : quick ? data.stage : Prog.d.stage), opened = S.id <= Prog.d.open;
+    makeStageArt(this, S.id);
     setupCam(this);
     this.cameras.main.setBackgroundColor('#fdf1dc');
     const { w, h } = viewSize(this);
     const ch = CHARS[Prog.d.char] || CHARS.chick;
     const cy = Math.max(SAFE.top + 120, h * 0.2), by = h - SAFE.bottom - 205;
     // 글자와 시작 버튼 사이에 들어가는 만큼만 크게 (작은 폰에서 글자를 가리지 않게)
-    const gapT = cy + 162, gapB = by - 46, size = Math.min(2.6, (gapB - gapT - 14) / 54);
+    const gapT = cy + 196, gapB = by - 46, size = Math.min(2.6, (gapB - gapT - 14) / 54);
     const birdY = Phaser.Math.Clamp(h * 0.5, gapT + 14 + size * 27, gapB - size * 27);
     this.scenery(w, h, birdY + size * 6, birdY + size * 24);
 
     // 제목: 글자마다 색이 다르고 따로 통통 튄다
     [['슬라임', 74, 72, cy, ['#9ee6c4', '#ffd84a', '#8ecbff']], ['파티', 86, 84, cy + 78, ['#ff8fab', '#ffb37a']]].forEach(([word, fs, gap, y, cols], r) => [...word].forEach((s, i) => {
-      const t = txt(this, w / 2 + (i - (word.length - 1) / 2) * gap, y, s, fs, cols[i], { stroke: INK, st: 11 }).setDepth(2).setAngle((i % 2 ? 1 : -1) * 4).setScale(0);
-      this.tweens.add({ targets: t, scale: 1, duration: 420, delay: 60 + (r * 3 + i) * 70, ease: 'Back.easeOut' });
+      const t = txt(this, w / 2 + (i - (word.length - 1) / 2) * gap, y, s, fs, cols[i], { stroke: INK, st: 11 }).setDepth(2).setAngle((i % 2 ? 1 : -1) * 4).setScale(quick ? 1 : 0);
+      if (!quick) this.tweens.add({ targets: t, scale: 1, duration: 420, delay: 60 + (r * 3 + i) * 70, ease: 'Back.easeOut' });
       this.tweens.add({ targets: t, y: y - 9, angle: -t.angle, yoyo: true, repeat: -1, duration: 760, delay: 500 + (r * 3 + i) * 130, ease: 'Sine.easeInOut' });
     }));
-    txt(this, w / 2, cy + 142, `10분만 버텨라, ${ch.name}!`, 22, INK, { stroke: '#fffaf0', st: 6 }).setDepth(2);
+    this.stagePick(w, h, cy + 146, !run, opened);
 
     // 주인공과 친구들 (열린 친구는 옆에 같이 서 있다)
     const bird = (c, x, y, k, d) => {
@@ -43,30 +49,29 @@ export class Title extends Phaser.Scene {
       .forEach((c, i) => bird(c, w / 2 + (i % 2 ? 1 : -1) * size * 42, birdY + size * 8, size * 0.62, 0));
     bird(ch, w / 2, birdY, size, 1);
 
-    // 하던 판이 있으면 이어서 하기. 너무 오래됐거나 이미 끝난 판이면 모이만 받는다
-    let settled = null;
-    if (RunSave.get() && !RunSave.canResume()) settled = RunSave.settle();
-    const run = RunSave.canResume() ? RunSave.get() : null;
-    const start = button(this, w / 2, by, Math.min(w - 80, 300), 74, run ? '이어서 하기' : '시작하기', 0x7bd88f, () => this.go(), 34);
+    // 하던 판이 있으면 이어서 하기
+    const start = button(this, w / 2, by, Math.min(w - 80, 300), 74, run ? '이어서 하기' : opened ? '시작하기' : '잠겨 있어요', opened ? 0x7bd88f : 0xc9bdb5, () => this.go(), 34);
     start.setDepth(h + 10);
     this.tweens.add({ targets: start, scale: 1.05, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeInOut' });
 
     // 모드: 어려움이 열렸으면 고를 수 있다
-    const d = save.data;
+    const best = save.data[BOARDS[boardId('normal', S.id)].best];
     if (run) {
       const t = txt(this, 0, by + 66, `${run.mode === 'hard' ? '어려움 ' : ''}${fmtTime(run.t)} · Lv ${run.level}`, 20, INK, { ox: 0, stroke: '#fffaf0', st: 6 }).setDepth(h + 10);
       const nw = 116, x0 = w / 2 - (t.width + 14 + nw) / 2;
       t.setX(x0);
-      button(this, x0 + t.width + 14 + nw / 2, by + 66, nw, 38, '새로 시작', 0xffa94d, () => { this.toast = RunSave.settle(); this.scene.restart(); }, 17, () => Sound.play('click')).setDepth(h + 10);
+      button(this, x0 + t.width + 14 + nw / 2, by + 66, nw, 38, '새로 시작', 0xffa94d, () => { this.toast = RunSave.settle(); this.scene.restart({}); }, 17, () => Sound.play('click')).setDepth(h + 10);
+    } else if (!opened) {
+      txt(this, w / 2, by + 66, `${stageOf(S.id - 1).name}에서 ${UNLOCK_TIME / 60}분 버티면 열려요`, 19, INK, { stroke: '#fffaf0', st: 6 }).setDepth(h + 10);
     } else if (Prog.d.hard) {
       this.modeRow = this.add.container(0, 0).setDepth(h + 10);
       this.drawMode(w, by + 66);
     } else {
-      const rec = d.plays ? `최고 기록  ${fmtTime(d.bestTime)}  ${d.bestKills}마리` : '누르고 끌어서 움직이고, 공격은 자동!';
+      const rec = best ? `최고 기록  ${fmtTime(best.time)}  ${best.kills}마리` : '누르고 끌어서 움직이고, 공격은 자동!';
       txt(this, w / 2, by + 66, rec, 18, '#7a625c', { stroke: '#fffaf0', st: 5 }).setDepth(h + 10);
     }
 
-    settled = settled || this.toast; this.toast = null;
+    const settled = this.toast; this.toast = null;
     if (settled) this.showSettled(w, by, h, settled);
 
     // 아래 줄: 설정 / 둥지 / 순위표
@@ -75,7 +80,7 @@ export class Title extends Phaser.Scene {
     const canBuy = Object.keys(UPGRADES).some((id) => { const c = Prog.cost(id); return c !== null && Prog.d.coins >= c; });   // 살 수 있는 강화가 있으면 빨간 점
     const sb = tile(this, w / 2 - bw - gap, row, bw, 62, 'ui_gear', '설정', 0x8ecbff, open('Settings'));
     const nb = tile(this, w / 2, row, bw, 62, 'ui_nest', '둥지', 0xff8fab, open('Nest'), canBuy);
-    const rb = tile(this, w / 2 + bw + gap, row, bw, 62, 'ui_trophy', '순위표', 0xffc94d, () => open('Rank', { mode: Prog.d.mode })());
+    const rb = tile(this, w / 2 + bw + gap, row, bw, 62, 'ui_trophy', '순위표', 0xffc94d, () => open('Rank', { mode: Prog.d.mode, stage: S.id })());
     [sb, nb, rb].forEach((b) => b.setDepth(h + 10));
 
     // 공유 (왼쪽 위, 황금 모이와 마주 보게)
@@ -93,7 +98,7 @@ export class Title extends Phaser.Scene {
     this.drawNotice(w);
     const rev = Account.rev, prog0 = Prog.d;
     this.offNet = Net.onChange(() => {
-      if ((Account.rev !== rev || Prog.d !== prog0) && this.sys.isActive() && !this.leaving) { this.scene.restart(); return; }   // 다른 사람 기록으로 바뀜
+      if ((Account.rev !== rev || Prog.d !== prog0) && this.sys.isActive() && !this.leaving) { this.scene.restart({}); return; }   // 다른 사람 기록으로 바뀜
       this.drawCoins(w); this.drawNotice(w); });
     this.events.once('shutdown', () => this.offNet());
     // 새 버전 알림 (맨 아래, 엄지 닿는 곳). 판 도중에는 띄우지 않는다
@@ -102,23 +107,51 @@ export class Title extends Phaser.Scene {
     this.offUpdate = Update.onChange(() => this.drawUpdate(w, h));
     this.events.once('shutdown', () => this.offUpdate());
     const nest = this.scene.get('Nest');
-    const onNestStop = () => { if (this.sys.isActive()) this.scene.restart(); };
+    const onNestStop = () => { if (this.sys.isActive()) this.scene.restart({}); };
     nest.events.on('shutdown', onNestStop);
     this.events.once('shutdown', () => nest.events.off('shutdown', onNestStop));
 
-    this.onResize = () => { this.scene.stop('Rank'); this.scene.stop('Share'); this.scene.stop('Settings'); this.scene.restart(); };
+    this.onResize = () => { this.scene.stop('Rank'); this.scene.stop('Share'); this.scene.stop('Settings'); this.scene.restart({}); };
     this.scale.on('resize', this.onResize);
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize));
     Sound.music(false);
     if (Net.user && !Net.mine()) Net.onLogin();   // 로그인할 때 인터넷이 끊겨 계정 확인을 못 했으면 다시
   }
 
+  // 스테이지 고르기: 이름표와 양옆 화살표, 아래에 난이도(별)와 특징
+  stagePick(w, h, y, arrows, open) {
+    const S = this.S, bw = Math.min(w - 130, 250), g = this.add.graphics().setDepth(h + 10);
+    g.fillStyle(INKX, 0.2); g.fillRoundedRect(w / 2 - bw / 2, y - 16, bw, 42, 21);
+    g.fillStyle(open ? 0xffffff : 0xe9dfd6, 1); g.fillRoundedRect(w / 2 - bw / 2, y - 21, bw, 42, 21); g.lineStyle(3, INKX, 1); g.strokeRoundedRect(w / 2 - bw / 2, y - 21, bw, 42, 21);
+    txt(this, w / 2, y, `${S.id}. ${S.name}`, 24, open ? INK : '#9a827c').setDepth(h + 11);
+    for (const d of [-1, 1]) {
+      const n = S.id + d;
+      if (!arrows || n < 1 || n > STAGES.length) continue;
+      const x = w / 2 + d * (bw / 2 + 30), a = this.add.graphics().setDepth(h + 10);
+      a.fillStyle(0xffc94d, 1); a.fillCircle(x, y, 20); a.lineStyle(3, INKX, 1); a.strokeCircle(x, y, 20);
+      a.fillStyle(INKX, 1); a.fillTriangle(x + d * 9, y, x - d * 5, y - 9, x - d * 5, y + 9);
+      this.add.zone(x, y, 56, 52).setDepth(h + 12).setInteractive({ useHandCursor: true }).on('pointerup', () => this.see(n));
+      if (d > 0 && S.id === Prog.d.stage && n <= Prog.d.open && !save.data[BOARDS[boardId('normal', n)].best]) this.tweens.add({ targets: a, x: 5, yoyo: true, repeat: -1, duration: 420, ease: 'Sine.easeInOut' });   // 새로 열린 곳이 있으면 콩콩
+    }
+    // 난이도: 꽉 찬 별 수 = 스테이지
+    const t = txt(this, 0, y + 37, S.tip || '슬라임이 몰려와요', 17, INK, { ox: 0, stroke: '#fffaf0', st: 5 }).setDepth(h + 11), x0 = w / 2 - (t.width + 5 * 17 + 8) / 2;
+    for (let i = 0; i < 5; i++) { const s = this.add.image(x0 + 8 + i * 17, y + 36, 'star').setScale(TS * 0.72).setDepth(h + 11); if (i >= S.id) s.setTintFill(0xb9aca4).setAlpha(0.55); }
+    t.setX(x0 + 5 * 17 + 8);
+  }
+  see(n) {
+    if (this.leaving) return;
+    Sound.play('click');
+    Prog.setStage(n);
+    this.scene.restart({ stage: n });
+  }
+
   // 배경: 폰 시계에 맞춘 하늘(아침·낮·노을·밤), 해·달, 구름, 언덕, 파티 깃발, 들판의 슬라임
   // hz = 땅이 시작되는 높이, matY = 돗자리 가운데
   scenery(w, h, hz, matY) {
     const q = new URLSearchParams(location.search), hour = q.has('debug') && q.has('hour') ? +q.get('hour') : new Date().getHours();
-    const K = hour < 5 || hour >= 20 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
+    const n = this.S.id, K = n > 3 ? 'night' : hour < 5 || hour >= 20 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
     const [topC, botC, far, near] = { dawn: [0xa8dcff, 0xffe9c9, 0xbfe8cf, 0xa9dfb0], day: [0x8ed3ff, 0xe3f7ff, 0xbdeccb, 0x9fe0a4], dusk: [0xb9a0f0, 0xffc9a3, 0xd9c6e8, 0xb8d9a8], night: [0x4a5399, 0xa79be0, 0x7480bd, 0x6f9f9c] }[K];
+    const [far2, near2] = { 2: [0x9fdcf5, 0x6fc3ea], 3: [0xd9ecf8, 0xf4fbff], 4: [0x6f62a3, 0x564c86], 5: [0x5d58a0, 0x7a74bd] }[n] || [far, near];   // 2는 바다, 3은 눈 덮인 언덕
     const g = this.add.graphics().setDepth(0);
     g.fillGradientStyle(topC, topC, botC, botC, 1); g.fillRect(0, 0, w, hz + 20);
     if (K === 'night') for (let i = 0; i < 34; i++) { const s = this.add.image(Math.random() * w, Math.random() * hz * 0.8, 'spark').setScale(TS * (0.3 + Math.random() * 0.5)).setAlpha(0.9); this.tweens.add({ targets: s, alpha: 0.25, yoyo: true, repeat: -1, duration: 700 + Math.random() * 1200 }); }
@@ -144,16 +177,18 @@ export class Title extends Phaser.Scene {
       if (line) { H.lineStyle(3, INKX, line); H.strokePoints(pts, false); }
       return (x) => y0 - Math.sin(x / len + ph) * amp;
     };
-    wave(far, hz - 30, 24, 62, 0.6, 0.25);
-    const nearY = wave(near, hz - 6, 15, 88, 2.2, 0.45);
-    for (let i = 0; i < 7; i++) {   // 언덕 위 나무
+    wave(far2, hz - 30, 24, 62, 0.6, 0.25);
+    const nearY = wave(near2, hz - 6, 15, 88, 2.2, 0.45);
+    if (n === 2) for (let i = 0; i < 9; i++) { const x = Math.random() * w, y = hz + 2 + Math.random() * 16, s = this.add.graphics(); s.lineStyle(3, 0xffffff, 0.8); s.beginPath(); s.arc(x, y, 8, Math.PI * 1.15, Math.PI * 1.85); s.strokePath(); this.tweens.add({ targets: s, x: 14, yoyo: true, repeat: -1, duration: 1400 + Math.random() * 900, ease: 'Sine.easeInOut' }); }   // 물결
+    else for (let i = 0; i < 7; i++) {   // 언덕 위 나무 (우주는 수정)
       const x = w * (i + 0.5) / 7 + (Math.random() - 0.5) * 20, y = nearY(x) + 2, r = 10 + Math.random() * 6, T = this.add.graphics();
-      T.fillStyle(0xc98f5a, 1); T.fillRect(x - 2.5, y - 8, 5, 12); T.fillStyle([0x7fcf97, 0xffb3c9, 0xffd98a][i % 3], 1); T.fillCircle(x, y - 8 - r * 0.8, r); T.lineStyle(2.5, INKX, 0.7); T.strokeCircle(x, y - 8 - r * 0.8, r);
+      T.fillStyle(0xc98f5a, 1); T.fillRect(x - 2.5, y - 8, 5, 12); T.fillStyle(({ 3: [0xffffff, 0xcfe6d8, 0xffffff], 4: [0x8d7ac0, 0xff9a5c, 0x6fa86a], 5: [0xffb3dc, 0x8ff0e6, 0xffe27a] }[n] || [0x7fcf97, 0xffb3c9, 0xffd98a])[i % 3], 1); T.fillCircle(x, y - 8 - r * 0.8, r); T.lineStyle(2.5, INKX, 0.7); T.strokeCircle(x, y - 8 - r * 0.8, r);
     }
-    wave(K === 'night' ? 0xe3dae6 : 0xfdf1dc, hz + 26, 6, 70, 0, 0.3);
-    const dots = this.add.graphics(); dots.fillStyle(K === 'night' ? 0xcfc4d8 : 0xf3dfbf, 1);
+    const floor = Phaser.Display.Color.HexStringToColor(this.S.bg).color;
+    wave(n > 1 ? floor : K === 'night' ? 0xe3dae6 : 0xfdf1dc, hz + 26, 6, 70, 0, 0.3);
+    const dots = this.add.graphics(); dots.fillStyle({ 2: 0xecd29a, 3: 0xffffff, 4: 0xb3a3cf, 5: 0xfff3c0 }[n] || (K === 'night' ? 0xcfc4d8 : 0xf3dfbf), 1);
     for (let i = 0; i < 60; i++) dots.fillCircle(Math.random() * w, hz + 44 + Math.random() * (h - hz - 44), 1.6 + Math.random() * 2);
-    for (let i = 0; i < 7; i++) { const y = hz + 56 + Math.random() * (h - hz - 90); this.add.image(w * ((i * 0.37 + Math.random() * 0.2) % 1), y, 'deco' + i % 5).setScale(TS * 0.7).setAlpha(0.9); }
+    for (let i = 0; i < 7; i++) { const y = hz + 56 + Math.random() * (h - hz - 90); this.add.image(w * ((i * 0.37 + Math.random() * 0.2) % 1), y, (n > 1 ? `deco${n}_` : 'deco') + i % 5).setScale(TS * 0.7).setAlpha(0.9); }
     // 돗자리
     const mat = this.add.graphics(), mw = Math.min(w * 0.8, 320), mh = 62;
     mat.fillStyle(INKX, 0.15); mat.fillEllipse(w / 2, matY + 5, mw, mh); mat.fillStyle(0xffc3d2, 1); mat.fillEllipse(w / 2, matY, mw, mh); mat.lineStyle(3, INKX, 1); mat.strokeEllipse(w / 2, matY, mw, mh);
@@ -168,8 +203,9 @@ export class Title extends Phaser.Scene {
     }
     // 색종이
     this.add.particles(0, -10, 'dot', { x: { min: 0, max: w }, speedY: { min: 18, max: 45 }, speedX: { min: -14, max: 14 }, lifespan: 15000, scale: { min: 0.4, max: 0.8 }, tint: cols, frequency: 500, advance: 9000 }).setDepth(1);
-    // 들판의 슬라임들
-    const kinds = ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry', 'slime_twin', 'slime_bomb', 'slime_spit', 'slime_gold'];
+    if (this.S.fall) this.add.particles(0, -10, 'dot', { x: { min: 0, max: w }, speedY: { min: 40, max: 90 }, speedX: { min: -14, max: 14 }, lifespan: 20000, scale: { min: 0.3, max: 0.8 }, tint: this.S.fall, frequency: 120, advance: 9000 }).setDepth(1);
+    // 들판의 적들
+    const kinds = n > 1 ? this.S.mobs.map((id) => 'm_' + id) : ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry', 'slime_twin', 'slime_bomb', 'slime_spit', 'slime_gold'];
     for (let i = 0; i < 12; i++) {
       const x = Math.random() * w, y = hz + 60 + Math.random() * (h - hz - 80);
       const s = this.add.image(x, y, kinds[i % kinds.length]).setScale(TS * (0.9 + Math.random() * 0.5)).setDepth(y);
@@ -232,6 +268,10 @@ export class Title extends Phaser.Scene {
 
   go() {
     if (this.leaving) return;
+    if (!RunSave.canResume()) {
+      if (this.S.id > Prog.d.open) { Sound.play('hurt'); this.cameras.main.shake(120, 0.004); return; }
+      Prog.setStage(this.S.id);
+    }
     this.leaving = true;
     RunSave.resuming = RunSave.canResume();
     Sound.unlock();

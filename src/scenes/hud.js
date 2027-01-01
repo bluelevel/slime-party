@@ -22,7 +22,7 @@ export class Hud extends Phaser.Scene {
     this.gfx = this.add.graphics();
     this.lvT = txt(this, 0, 0, '', 22);
     this.timeT = txt(this, 0, 0, '', 26);
-    this.killT = txt(this, 0, 0, '', 20, INK, { ox: 1 });
+    this.killT = txt(this, 0, 0, '', 20, INK, { ox: 1, stroke: '#fffaf0', st: 5 });   // 어두운 바닥에서도 보이게 테두리
     this.killIc = this.add.image(0, 0, 'ic_kill').setScale(TS * 0.7);
     this.bannerT = txt(this, 0, 0, '', 18, '#ffffff', { stroke: INK, st: 4 });
     this.bossT = txt(this, 0, 0, '', 17, INK, { stroke: '#fffaf0', st: 5 });
