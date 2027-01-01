@@ -1,7 +1,7 @@
 // 실제 플레이 장면. 물리 엔진 대신 직접 만든 격자(공간 해시)로 충돌을 계산해 수백 마리도 가볍게 돌린다.
 import {
   ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
-  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE,
+  spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE, LOOKS, lookOf,
 } from '../data.js';
 import { Prog } from '../prog.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save, eul } from '../ui.js';
@@ -11,6 +11,7 @@ import { Report } from '../report.js';
 import { Wake } from '../wake.js';
 
 const CELL = 48;
+const SHAKE = 0.3;       // 화면 흔들림 세기 (전체에 곱한다. 0이면 안 흔들림)
 const HURT_FACE = 0.2;   // 슬라임이 맞은 얼굴을 하고 있는 시간(초)
 const key = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -30,7 +31,7 @@ export class Game extends Phaser.Scene {
     this.t = this.dbg.t;
     this.kills = 0; this.level = 1; this.xp = 0; this.pending = 0;
     this.over = false; this.won = false; this.inLevelUp = false;
-    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, safeT: 0, blink: 2, moving: false, hurtT: 0, frame: '' };
+    this.p = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, hurtCd: 0, safeT: 0, blink: 2, moving: false, hurtT: 0, frame: '', look: 0, lookT: 0 };
     // 영구 강화·캐릭터·모드는 판을 시작할 때 고정한다
     const pd = Prog.d;
     this.U = { ...pd.upg };
@@ -223,7 +224,9 @@ export class Game extends Phaser.Scene {
     // 통통 걷기 + 맞으면 납작하게 찌그러졌다 돌아옴
     const bob = p.moving ? Math.sin(this.t * 16) : Math.sin(this.t * 3) * 0.3;
     const sq = p.hurtT > 0 ? Math.sin((p.hurtT / 0.4) * Math.PI) * 0.22 : 0;
-    this.pImg.setScale(TS * (1 - bob * 0.05 + sq), TS * (1 + bob * 0.07 - sq));
+    p.lookT = Math.max(0, p.lookT - dt);
+    const pop = 1 + Math.sin(p.lookT / 0.5 * Math.PI) * 0.35;   // 모습이 바뀔 때 잠깐 커짐
+    this.pImg.setScale(TS * pop * (1 - bob * 0.05 + sq), TS * pop * (1 + bob * 0.07 - sq));
     this.pImg.setPosition(p.x, p.y - Math.abs(bob) * (p.moving ? 3 : 0)).setDepth(p.y + 1e6); // 주인공은 늘 맨 앞
     this.pImg.setAlpha(p.hurtCd > 0 && Math.floor(this.t * 20) % 2 ? 0.45 : 1);
     this.hpBg.setPosition(p.x, p.y + 27);
@@ -288,7 +291,7 @@ export class Game extends Phaser.Scene {
     this.auraL.add([e.shadow, e.warn]);
     this.boss = e;
     this.banner = { text: `${def.name} 등장!`, until: this.t + 2.5, big: true };
-    this.cam.shake(300, 0.008);
+    this.shake(300, 0.008);
     Sound.play('thud');
   }
 
@@ -410,7 +413,7 @@ export class Game extends Phaser.Scene {
     e.warn.setVisible(false);
     this.ring(e.x, e.y + def.r * 0.4, def.r + 50, 0xffffff, 0.45);
     this.fxPuff.explode(14, e.x, e.y + def.r * 0.6);
-    this.cam.shake(260, 0.012);
+    this.shake(260, 0.012);
     Sound.play('thud');
     const dx = p.x - e.x, dy = p.y - e.y;
     if (dx * dx + dy * dy < (def.r + 46) ** 2) { p.hurtCd = 0; this.hurtPlayer(def.slam, def.tex + '_slam'); }
@@ -420,11 +423,24 @@ export class Game extends Phaser.Scene {
     }
   }
 
-  // 주인공 그림 바꾸기 (같은 그림이면 건너뜀)
+  shake(ms, power) { this.cam.shake(ms, power * SHAKE); }
+
+  // 주인공 그림 바꾸기 (같은 그림이면 건너뜀). 레벨에 따른 모습(목도리·망토·왕관)이 이름에 붙는다
   setFrame(suffix) {
-    if (this.p.frame === suffix) return;
-    this.p.frame = suffix;
-    this.pImg.setTexture(this.ch.tex + suffix);
+    const f = (this.p.look ? '_t' + this.p.look : '') + suffix;
+    if (this.p.frame === f) return;
+    this.p.frame = f;
+    this.pImg.setTexture(this.ch.tex + f);
+  }
+
+  // 레벨 10·20·30: 한 단계 멋진 모습으로
+  updateLook() {
+    const p = this.p, n = lookOf(this.level);
+    if (n <= p.look) return;
+    p.look = n; p.lookT = 0.5;
+    this.banner = { text: `${this.ch.name}가 ${LOOKS[n - 1].text}`, until: this.t + 2.5, big: true };
+    this.ring(p.x, p.y, 110, 0xffd84a, 0.6);
+    this.fxSpark.explode(30, p.x, p.y);
   }
 
   hurtPlayer(dmg, from = '') {
@@ -434,7 +450,7 @@ export class Game extends Phaser.Scene {
     p.hp -= dmg; p.hurtCd = 0.6; p.hurtT = 0.4;
     this.pImg.setTintFill(0xff6b6b);
     this.time.delayedCall(90, () => this.pImg.clearTint());
-    this.cam.shake(140, 0.007);
+    this.shake(140, 0.007);
     Sound.play('hurt');
     this.hud.flashHurt && this.hud.flashHurt();
     if (p.hp <= 0) { p.hp = 0; if (this.revives > 0) this.revive(); else this.die(); }
@@ -477,7 +493,7 @@ export class Game extends Phaser.Scene {
 
   bossDown(e) {
     const def = e.boss.def;
-    this.cam.shake(500, 0.015);
+    this.shake(500, 0.015);
     Sound.play('bossdown');
     this.fxSpark.explode(40, e.x, e.y);
     this.ring(e.x, e.y, 160, 0xffd84a, 0.6);
@@ -653,7 +669,7 @@ export class Game extends Phaser.Scene {
   explode(x, y, c) {
     this.ring(x, y, c.area, 0xffd84a, 0.35);
     this.fxSpark.explode(14, x, y);
-    this.cam.shake(80, 0.003);
+    this.shake(80, 0.003);
     Sound.play('boom');
     this.query(x, y, c.area + this.maxR, (e) => {
       const min = c.area + e.r * 0.5;
@@ -671,7 +687,7 @@ export class Game extends Phaser.Scene {
     let g = this.gemPool.pop();
     if (!g) { g = { img: this.add.image(0, 0, 'candy1') }; this.gemL.add(g.img); }
     g.img.setTexture(v >= 8 ? 'candy3' : v >= 3 ? 'candy2' : 'candy1').setVisible(true).setScale(0);
-    Object.assign(g, { x: x + rand(-4, 4), y: y + rand(-4, 4), v, pull: false, vx: 0, vy: 0, ph: rand(0, 6), item: null });
+    Object.assign(g, { x: x + rand(-4, 4), y: y + rand(-4, 4), v, pull: false, sp: 0, ph: rand(0, 6), item: null });
     this.tweens.add({ targets: g.img, scale: TS, duration: 180, ease: 'Back.easeOut' });
     this.gems.push(g);
   }
@@ -679,19 +695,21 @@ export class Game extends Phaser.Scene {
   dropItem(x, y) {
     const img = this.add.image(x, y, 'berry').setScale(TS);
     this.gemL.add(img);
-    this.items.push({ img, x, y, pull: false, vx: 0, vy: 0 });
+    this.items.push({ img, x, y, pull: false, sp: 0 });
   }
 
+  // 늘 주인공 쪽으로 곧장 날아온다. 옆으로 흐르는 속도가 없어서 주위를 돌지 않고, 갈수록 빨라지며 빨려든다
   pullStep(g, dt) {
     const p = this.p, dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1;
-    if (!g.pull && d < this.magnet) { g.pull = true; g.vx = -dx / d * 140; g.vy = -dy / d * 140; }
+    if (!g.pull && d < this.magnet) g.pull = true;
     if (g.pull) {
-      g.vx += dx / d * 2000 * dt; g.vy += dy / d * 2000 * dt;
-      const sp = Math.hypot(g.vx, g.vy), max = 650 + p.speed;
-      if (sp > max) { g.vx *= max / sp; g.vy *= max / sp; }
-      g.x += g.vx * dt; g.y += g.vy * dt;
+      g.sp = Math.min(Math.max(g.sp, 140) + 1500 * dt, 650 + p.speed);
+      const step = g.sp * dt;
+      if (step >= d) return true;
+      g.x += dx / d * step; g.y += dy / d * step;
+      if (d < 50) g.img.setScale(TS * (0.5 + 0.5 * d / 50));   // 입으로 쏙 들어가듯 작아짐
     }
-    return d < p.r + 8;
+    return d < p.r + 4;
   }
 
   updateGems(dt) {
@@ -704,7 +722,7 @@ export class Game extends Phaser.Scene {
         this.gemPool.push(this.gems.splice(i, 1)[0]);
         continue;
       }
-      g.img.setPosition(g.x, g.y + Math.sin(this.t * 4 + g.ph) * 1.5);
+      g.img.setPosition(g.x, g.y + (g.pull ? 0 : Math.sin(this.t * 4 + g.ph) * 1.5));
     }
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
@@ -716,10 +734,11 @@ export class Game extends Phaser.Scene {
         this.items.splice(i, 1);
         continue;
       }
-      it.img.setPosition(it.x, it.y + Math.sin(this.t * 3) * 2);
+      it.img.setPosition(it.x, it.y + (it.pull ? 0 : Math.sin(this.t * 3) * 2));
     }
     let need = xpNeed(this.level);
     while (this.xp >= need) { this.xp -= need; this.level++; this.pending++; if (this.lvAt.length < 80) this.lvAt.push(Math.floor(this.t)); need = xpNeed(this.level); }
+    this.updateLook();
   }
 
   openLevelUp() {
@@ -789,7 +808,7 @@ export class Game extends Phaser.Scene {
     this.revives--;
     p.hp = Math.round(p.maxHp * 0.5); p.hurtCd = p.safeT = 2.5;   // safeT: 보스 착지도 막는 무적
     this.pImg.clearTint();
-    this.cam.shake(260, 0.01); this.cam.flash(250, 255, 245, 200);
+    this.shake(260, 0.01); this.cam.flash(250, 255, 245, 200);
     Sound.play('levelup');
     this.ring(p.x, p.y, 180, 0xffd84a, 0.6);
     this.fxSpark.explode(30, p.x, p.y);

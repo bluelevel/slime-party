@@ -125,6 +125,18 @@ export function drawChick(c, cx, cy, r, o = {}) {
     c.beginPath(); c.ellipse(cx, cy + r * 1.02, r * 0.95, r * 0.3, 0, 0, TAU); c.fill();
   }
   c.strokeStyle = INK; c.lineWidth = o.lw || 3;
+  const look = o.look || 0;   // 레벨 10·20·30 모습: 1 목도리, 2 + 망토, 3 + 왕관
+  if (look >= 2) {
+    const sway = (o.step || 0) * r * 0.1;
+    c.fillStyle = look >= 3 ? '#b39cff' : '#8ecbff';
+    c.beginPath();
+    c.moveTo(cx - r * 0.7, cy - r * 0.35);
+    c.quadraticCurveTo(cx - r * 1.35, cy + r * 0.3, cx - r * 1.45 + sway, cy + r * 0.95);
+    c.quadraticCurveTo(cx - r * 0.7, cy + r * 1.2, cx, cy + r * 0.95);
+    c.quadraticCurveTo(cx + r * 0.7, cy + r * 1.2, cx + r * 1.45 + sway, cy + r * 0.95);
+    c.quadraticCurveTo(cx + r * 1.35, cy + r * 0.3, cx + r * 0.7, cy - r * 0.35);
+    c.closePath(); c.fill(); c.stroke();
+  }
   // 발: 걷는 그림(step -1 / 1)에서는 한쪽 발을 들고 앞으로
   const lift = (side) => (o.step === side ? r * 0.2 : 0), fwd = (side) => (o.step === side ? r * 0.1 : 0);
   c.fillStyle = B.foot;
@@ -145,7 +157,18 @@ export function drawChick(c, cx, cy, r, o = {}) {
   c.fillStyle = 'rgba(255,255,255,.7)';
   c.beginPath(); c.ellipse(cx - r * 0.45, cy - r * 0.5, r * 0.2, r * 0.12, -0.6, 0, TAU); c.fill();
   // 머리 깃털
-  if (B.tuft === 'tuft') {
+  if (look >= 3) {
+    // 왕관 (머리 깃털 자리에)
+    const y = cy - r * 0.84;
+    c.fillStyle = '#ffd84a'; c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(cx - r * 0.44, y); c.lineTo(cx - r * 0.54, y - r * 0.52); c.lineTo(cx - r * 0.24, y - r * 0.28);
+    c.lineTo(cx, y - r * 0.64); c.lineTo(cx + r * 0.24, y - r * 0.28); c.lineTo(cx + r * 0.54, y - r * 0.52);
+    c.lineTo(cx + r * 0.44, y); c.quadraticCurveTo(cx, y - r * 0.12, cx - r * 0.44, y);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ff6b8b'; circle(c, cx, y - r * 0.24, r * 0.1); c.fill();
+    c.lineWidth = o.lw || 3;
+  } else if (B.tuft === 'tuft') {
     c.fillStyle = B.wing;
     c.beginPath();
     c.moveTo(cx - r * 0.2, cy - r * 0.95);
@@ -194,6 +217,19 @@ export function drawChick(c, cx, cy, r, o = {}) {
     c.quadraticCurveTo(cx + r * 0.7, cy - r * 0.4, cx + r * 0.95, cy - r * 0.75);
     c.fill(); c.stroke();
   }
+  if (look >= 1) {
+    // 목도리: 몸 아래쪽을 감고 한쪽 끝이 늘어진다
+    c.fillStyle = '#ff8fab'; c.lineWidth = 2.2;
+    rr(c, cx + r * 0.3, cy + r * 0.55, r * 0.34, r * 0.55, r * 0.12); c.fill(); c.stroke();
+    c.beginPath();
+    c.moveTo(cx - r * 0.88, cy + r * 0.38);
+    c.quadraticCurveTo(cx, cy + r * 0.68, cx + r * 0.88, cy + r * 0.38);
+    c.quadraticCurveTo(cx + r * 0.9, cy + r * 0.62, cx + r * 0.72, cy + r * 0.7);
+    c.quadraticCurveTo(cx, cy + r * 0.98, cx - r * 0.72, cy + r * 0.7);
+    c.quadraticCurveTo(cx - r * 0.9, cy + r * 0.62, cx - r * 0.88, cy + r * 0.38);
+    c.closePath(); c.fill(); c.stroke();
+    if (look >= 2) { c.fillStyle = '#ffd84a'; c.lineWidth = 1.6; starPath(c, cx, cy + r * 0.74, r * 0.27); c.fill(); c.stroke(); }
+  }
   // 볼
   c.fillStyle = 'rgba(255,130,150,.45)';
   c.beginPath(); c.ellipse(cx - r * 0.66, cy + r * 0.22, r * 0.17, r * 0.11, 0, 0, TAU); c.fill();
@@ -220,12 +256,14 @@ function iconBase(c, w, col) {
 export function makeArt(scene) {
   // 주인공 삐약이
   // 새 친구마다: 서 있기, 눈 깜빡, 걷기 2장(왼발·오른발, 두 번째는 날개 파닥), 맞은 얼굴
-  for (const kind of ['chick', 'duck', 'penguin']) {
-    tex(scene, kind, 56, 52, (c) => drawChick(c, 28, 26, 16, { kind }));
-    tex(scene, kind + '_blink', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, blink: true }));
-    tex(scene, kind + '_walk1', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, step: -1 }));
-    tex(scene, kind + '_walk2', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, step: 1, flap: true }));
-    tex(scene, kind + '_hurt', 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, hurt: true }));
+  // 모습 단계(look)마다 한 벌씩: <새>, <새>_t1(목도리), _t2(+망토), _t3(+왕관)
+  for (const kind of ['chick', 'duck', 'penguin']) for (let look = 0; look <= 3; look++) {
+    const key = kind + (look ? '_t' + look : ''), one = (suffix, o) => tex(scene, key + suffix, 56, 52, (c) => drawChick(c, 28, 26, 16, { kind, look, ...o }));
+    one('', {});
+    one('_blink', { blink: true });
+    one('_walk1', { step: -1 });
+    one('_walk2', { step: 1, flap: true });
+    one('_hurt', { hurt: true });
   }
 
   // 슬라임들

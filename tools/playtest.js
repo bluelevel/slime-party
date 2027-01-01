@@ -360,9 +360,9 @@ fs.mkdirSync(out, { recursive: true });
     // 13) 모션 그림: 걷기 2장·맞은 얼굴이 있고, 상황에 맞게 바뀌는지
     results.push(...await p.evaluate(async () => {
       const out = [];
-      const { CHARS, ENEMIES, BOSSES } = await import('/src/data.js');
+      const { CHARS, ENEMIES, BOSSES, LOOKS } = await import('/src/data.js');
       const G = window.__game, g = G.scene.getScene('Game'), T = G.textures;
-      const need = [...Object.values(CHARS).flatMap((c) => ['', '_blink', '_walk1', '_walk2', '_hurt'].map((s) => c.tex + s)),
+      const need = [...Object.values(CHARS).flatMap((c) => ['', '_t1', '_t2', '_t3'].flatMap((t) => ['', '_blink', '_walk1', '_walk2', '_hurt'].map((s) => c.tex + t + s))),
         ...[...Object.values(ENEMIES), ...BOSSES].flatMap((d) => [d.tex, d.tex + '_hurt'])];
       const missing = need.filter((k) => !T.exists(k));
       out.push([!missing.length, `모션 그림 ${need.length}장 준비${missing.length ? ' → 없음: ' + missing.join(', ') : ''}`]);
@@ -393,6 +393,24 @@ fs.mkdirSync(out, { recursive: true });
       g.updateEnemies(0.25);   // 실제 시간 대신 0.25초를 한 번에 흘려 보낸다 (레벨 업 창에 멈춰도 상관없게)
       out.push([eh === 'slime_peach_hurt' && e.img.texture.key === 'slime_peach', `슬라임도 맞으면 잠깐 맞은 얼굴 (${eh} → ${e.img.texture.key})`]);
       e.alive = false; g.compact(); g.weapons = keepW; closeLv();
+
+      // 레벨 10·20·30에서 모습이 바뀌는지 (9·19·29에서는 그대로)
+      const lv0 = g.level, looks = [];
+      for (const l of LOOKS) for (const lv of [l.at - 1, l.at]) { g.level = lv; g.updateLook(); g.setFrame(''); looks.push(tex()); }
+      out.push([looks.join() === [ch, ch + '_t1', ch + '_t1', ch + '_t2', ch + '_t2', ch + '_t3'].join(), `레벨별 모습: ${looks.join(' → ')}`]);
+      g.level = lv0; g.p.look = 0; g.p.lookT = 0; g.setFrame(''); g.banner = null;
+
+      // 사탕: 주인공이 옆으로 달려도 계속 가까워지기만 하고(돌지 않고) 금방 들어온다
+      const px = g.p.x, py = g.p.y; let worst = 0, slow = 0;
+      for (let i = 0; i < 24; i++) {
+        const a = i / 24 * Math.PI * 2, c = { x: px + Math.cos(a) * 65, y: py + Math.sin(a) * 65, pull: false, sp: 0, img: { setScale() {} } };
+        g.p.x = px; g.p.y = py;
+        let d = 65, n = 0, back = 0;
+        while (!g.pullStep(c, 1 / 60) && n++ < 120) { g.p.x += g.p.speed / 60; const d2 = Math.hypot(c.x - g.p.x, c.y - g.p.y); if (d2 > d) back += d2 - d; d = d2; }
+        worst = Math.max(worst, back); slow = Math.max(slow, n / 60);
+      }
+      g.p.x = px; g.p.y = py;
+      out.push([worst < 5 && slow < 0.6, `사탕: 24방향에서 곧장 빨려옴 (멀어진 거리 최대 ${worst.toFixed(1)}px, 가장 늦어도 ${slow.toFixed(2)}초)`]);
       return out;
     }));
 

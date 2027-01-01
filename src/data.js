@@ -70,6 +70,13 @@ export const WEAPONS = {
     stats: [{ dmg: 22, cd: 2.6, count: 1, area: 52 }, { dmg: 32 }, { count: 2 }, { area: 68, cd: 2.1 }, { count: 3, dmg: 44 }],
   },
 };
+// 레벨 10·20·30이 되면 주인공이 한 단계씩 멋져진다 (모습만, 능력치는 그대로). 그림은 art.js의 <새>_t1~3
+export const LOOKS = [
+  { at: 10, text: '목도리를 둘렀어요!' },
+  { at: 20, text: '망토를 걸쳤어요!' },
+  { at: 30, text: '왕관을 썼어요!' },
+];
+export const lookOf = (lv) => LOOKS.filter((l) => lv >= l.at).length;
 export const MAX_LV = 5;
 
 export const PASSIVES = {
