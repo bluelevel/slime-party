@@ -21,7 +21,7 @@ service cloud.firestore {
     }
 
     function validProgress(d) {
-      return d.keys().hasOnly(['coins', 'earned', 'upg', 'chars', 'char', 'hard', 'mode', 'stats', 'updated'])
+      return d.keys().hasOnly(['coins', 'earned', 'upg', 'chars', 'char', 'hard', 'mode', 'stats', 'dex', 'ach', 'updated'])
         && d.coins is int && d.coins >= 0 && d.coins <= 10000000
         && d.earned is int && d.earned >= d.coins && d.earned <= 100000000
         && d.upg is map && d.upg.keys().hasOnly(['hp', 'power', 'speed', 'magnet', 'xp', 'reroll', 'revive'])
@@ -32,6 +32,9 @@ service cloud.firestore {
         && d.hard is bool
         && d.mode in ['normal', 'hard']
         && d.stats is map && d.stats.keys().hasOnly(['plays', 'kills', 'bosses', 'clears'])
+        // 도감(만난 슬라임·진화 수)과 업적. 옛 버전은 안 보내므로 없어도 된다
+        && d.get('dex', {}) is map && d.get('dex', {}).size() <= 40
+        && d.get('ach', []) is list && d.get('ach', []).size() <= 60
         && d.updated == request.time;
     }
 
@@ -44,7 +47,7 @@ service cloud.firestore {
     // 판 기록 (game.js runRecord)
     function validRun(d) {
       return d.keys().hasOnly(['mode', 'char', 'time', 'kills', 'level', 'won', 'bosses', 'power', 'upg', 'weapons', 'passives',
-          'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'ver', 'uid', 'created'])
+          'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg', 'ver', 'uid', 'created'])
         && d.keys().hasAll(['mode', 'char', 'time', 'kills', 'level', 'won', 'ver', 'uid', 'created'])
         && d.mode in ['normal', 'hard'] && d.char in ['chick', 'duck', 'penguin']
         && num(d.time, 0, 300) && count(d.kills, 0, 99999) && count(d.level, 1, 999) && d.won is bool
@@ -54,6 +57,7 @@ service cloud.firestore {
         && d.get('passives', {}) is map && d.get('passives', {}).size() <= 20
         && d.get('picks', []) is list && d.get('picks', []).size() <= 80
         && d.get('lvAt', []) is list && d.get('lvAt', []).size() <= 80
+        && d.get('dmg', {}) is map && d.get('dmg', {}).size() <= 12      // 무기별로 준 피해
         && str(d.get('cause', ''), 20) && d.get('revived', false) is bool
         && d.get('tune', {}) is map && d.get('tune', {}).size() <= 20 && str(d.get('ab', ''), 20)
         && count(d.ver, 0, 1000000) && whoOk(d) && d.created == request.time;
