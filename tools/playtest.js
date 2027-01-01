@@ -376,6 +376,10 @@ fs.mkdirSync(out, { recursive: true });
       Prog.replace({ coins: 10, earned: 100 });
       await Net.signIn();
       out.push([Prog.d.coins === 777 && Prog.lv('power') === 4 && Prog.d.char === 'duck', '진행 저장: 서버가 더 진행됐으면 기기로 받아옴']);
+      Prog.d.coins = 800; Net.fake.store.users.set(Net.user.uid, { ...Net.fake.store.users.get(Net.user.uid), coins: 700, earned: Prog.d.earned });
+      await Net.syncProgress();
+      out.push([Prog.d.coins === 700, '진행 저장: 다른 기기에서 쓴 모이가 되돌아가지 않음']);
+      Prog.d.coins = 777; await Net.saveProgress();
       Prog.d.coins += 1000; Prog.d.earned += 1000;
       await Net.saveProgress();
       out.push([Net.fake.store.users.get('me').coins === 1777, '진행 저장: 기기에서 바뀐 것을 서버에 올림']);
@@ -535,6 +539,88 @@ fs.mkdirSync(out, { recursive: true });
     });
     results.push([asked === '여기서 그만할까요?' && resumed, '그만하기: 먼저 물어보고, 계속하기를 누르면 이어서 함']);
     results.push([q.result && q.coins - coins0 === 9 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개와 기록(${Math.floor(q.best)}초)을 받음`]);
+
+    // 16) 이어서 하기: 판 도중 앱이 꺼져도(새로 고침) 레벨·무기·적까지 그대로, 멈춘 채로 시작
+    await p.evaluate(() => localStorage.removeItem('slimeparty.v1'));
+    await p.goto(BASE + '/?debug&play&fakenet');
+    await p.waitForFunction(() => window.__game && window.__game.scene.isActive('Hud'));
+    await wait(400);
+    const was = await p.evaluate(async () => {
+      const g = window.__game.scene.getScene('Game'), { BOSSES } = await import('/src/data.js');
+      Object.assign(g, { t: 130, kills: 210, level: 12, xp: 3, nextBoss: 1, nextSwarm: 1, bossKills: 0 });
+      g.weapons = { star: 4, heart: 2 }; g.passives = { boots: 2 }; g.recalc(); g.p.hp = 61;
+      for (let i = 0; i < 40; i++) g.spawnEnemy(i % 2 ? 'peach' : 'grape', g.p.x + 250 + i, g.p.y);
+      g.spawnBoss(BOSSES[0]); g.boss.hp = 444;
+      g.saveRun();
+      return { n: g.enemies.filter((e) => e.alive).length };
+    });
+    await p.goto(BASE + '/?debug&fakenet');
+    await p.waitForFunction(() => window.__game && window.__game.scene.isActive('Title'));
+    await wait(700);
+    await shot('12-resume-title');
+    await p.mouse.click(206, 915 - 205);
+    await p.waitForFunction(() => window.__game.scene.isActive('Hud')); await wait(500);
+    await shot('13-resume-paused');
+    const now = await p.evaluate(() => {
+      const G = window.__game, g = G.scene.getScene('Game');
+      return { t: g.t, kills: g.kills, level: g.level, hp: g.p.hp, w: JSON.stringify(g.weapons), pas: JSON.stringify(g.passives), n: g.enemies.length, boss: g.boss && g.boss.hp, look: g.p.look,
+        paused: G.scene.getScene('Hud').paused && !G.scene.isActive('Game') };
+    });
+    results.push([Math.abs(now.t - 130) < 0.3 && now.kills === 210 && now.level === 12 && Math.abs(now.hp - 61) < 1 && now.w === '{"star":4,"heart":2}' && now.pas === '{"boots":2}'
+      && Math.abs(now.n - was.n) <= 2 && now.boss === 444 && now.look === 1 && now.paused, `이어서 하기: ${Math.floor(now.t)}초, Lv ${now.level}, 적 ${was.n} → ${now.n}마리, 보스 체력 ${now.boss}, 멈춘 채로 시작`]);
+    await p.goto(BASE + '/?debug&fakenet');
+    await p.waitForFunction(() => window.__game && window.__game.scene.isActive('Title'));
+    const st = await p.evaluate(async () => {
+      const { RunSave } = await import('/src/run.js'), { Prog } = await import('/src/prog.js'), { save } = await import('/src/ui.js');
+      const can = RunSave.canResume(), c0 = Prog.d.coins, r = RunSave.settle();
+      const once = Prog.d.coins - c0; RunSave.settle();
+      RunSave.write({ ...{ ch: 'chick', mode: 'normal', t: 20, kills: 0, level: 1, weapons: {}, passives: {} } }); save.data.run.at -= 25 * 3600 * 1000;
+      const old = RunSave.canResume(); RunSave.clear();
+      return { can, got: r.coins, once, twice: Prog.d.coins - c0, best: save.data.bestTime, old };
+    });
+    results.push([st.can && st.got >= 23 && st.once === st.twice && st.best >= 130 && !st.old, `새로 시작: 하던 판 모이 +${st.got}을 한 번만 주고, 하루 지난 판은 이어서 못 함`]);
+
+    // 17) 계정마다 기록 따로: A가 로그아웃하고 B가 로그인해도 섞이지 않고, A가 돌아오면 그대로
+    const ac = await p.evaluate(async () => {
+      const { Net } = await import('/src/net.js'), { Prog } = await import('/src/prog.js'), { save } = await import('/src/ui.js');
+      const st = Net.fake.store, as = async (uid) => { Net.fake.signIn = async () => ({ uid, name: uid }); await Net.signIn(); };
+      st.users.clear(); save.data.accounts = {}; delete save.data.owner; save.data.sent = {};
+      st.users.set('B', { coins: 50, earned: 300, upg: { hp: 1 }, chars: ['chick'], char: 'chick', hard: false, mode: 'normal', stats: {} });
+      Prog.replace({ coins: 900, earned: 2000, upg: { power: 5 } });
+      save.data.bestRun = { time: 290, kills: 1500, level: 30, won: false, power: 5 };
+      await as('A'); const a1 = Prog.d.coins;
+      await Net.signOut(); const guest = Prog.d.coins;
+      await as('B'); const b1 = Prog.d.coins, bScore = st.scores.has('B');
+      Prog.d.coins += 7; Prog.d.earned += 7; await Net.signOut();
+      await as('A'); const a2 = Prog.d.coins, aBest = save.data.bestRun && save.data.bestRun.time;
+      const sv = [st.users.get('A').coins, st.users.get('B').coins];
+      // 예전 버전 저장: 주인 표시가 없어도 기록을 올린 적 있는 계정이 주인
+      await Net.signOut(); save.data.accounts = {}; delete save.data.owner; save.data.sent = { 'A:normal': 1 };
+      Prog.replace({ coins: 900, earned: 2000 }); await as('B'); const b2 = Prog.d.coins;
+      await Net.signOut(); save.data.accounts = {}; delete save.data.owner; save.data.sent = {}; Prog.replace({}); save.write();
+      return { a1, guest, b1, bScore, a2, aBest, sv, b2 };
+    });
+    results.push([ac.a1 === 900 && ac.guest === 0 && ac.b1 === 50 && !ac.bScore && ac.a2 === 900 && ac.aBest === 290 && ac.sv[0] === 900 && ac.sv[1] === 57 && ac.b2 === 57,
+      `계정마다 기록 따로: A ${ac.a1} → 로그아웃 ${ac.guest} → B ${ac.b1} → A ${ac.a2} (예전 저장도 ${ac.b2})`]);
+
+    // 18) 설정: 소리 크기, 흔들림 끄기, 피해 숫자
+    const se = await p.evaluate(async () => {
+      const { save } = await import('/src/ui.js'), { Sound } = await import('/src/audio.js');
+      const G = window.__game; G.scene.getScene('Title').scene.launch('Settings');
+      await new Promise((r) => setTimeout(r, 500));
+      const S = G.scene.getScene('Settings'), o = save.data.opt;
+      S.set('music', 0); S.set('sfx', 1); const v = { ...Sound.vol };
+      const g = G.scene.getScene('Game'); let shakes = 0, texts = 0;
+      const ctx = { cam: { shake: () => shakes++ }, textPool: [], get texts() { texts++; return { length: 99 }; } };
+      S.set('shake', 0); g.shake.call(ctx, 100, 1); const off = shakes; S.set('shake', 1); g.shake.call(ctx, 100, 1);
+      const num = (v2, crit) => { S.set('num', v2); texts = 0; g.dmgText.call(ctx, 0, 0, 5, crit); return texts; };
+      const n = [num(0, true), num(1, false), num(1, true), num(2, false)];
+      const stored = JSON.parse(localStorage.getItem('slimeparty.v1')).opt;
+      S.set('music', 2); S.set('sfx', 2);
+      return { v, off, on: shakes, n, stored: stored.sfx, left: o.num };
+    });
+    await wait(200); await shot('14-settings');
+    results.push([se.v.music === 0 && se.v.sfx === 1 && se.off === 0 && se.on === 1 && se.n[0] === 0 && se.n[1] === 0 && se.n[2] > 0 && se.n[3] > 0 && se.stored === 1, '설정: 배경음·효과음 따로, 흔들림 끄기, 피해 숫자, 저장']);
 
     const fails = results.filter(([ok]) => !ok);
     results.forEach(([ok, msg]) => { if (!ok || process.env.VERBOSE) console.log((ok ? 'PASS ' : 'FAIL ') + msg); });

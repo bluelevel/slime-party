@@ -7,6 +7,7 @@ import { save } from './ui.js';
 import { CLEAR_TIME, TUNE } from './data.js';
 import { Prog } from './prog.js';
 import { Report } from './report.js';
+import { Account } from './account.js';
 
 const CONFIG = {
   apiKey: 'AIzaSyBHHDZS6syd1KQkp6KvXol58fwqh2S1Pmc',
@@ -115,10 +116,30 @@ export const Net = {
     this.myRank = {};
     this.emit();
     if (!this.user) return;
+    if (!await this.claim(this.user.uid)) return;
+    this.emit();
     await this.syncProgress();
     await this.upload('normal');
     await this.upload('hard');
   },
+
+  // 기기 기록을 이 계정의 것으로 맞춘다. 다른 사람 기록이면 넣어 두고 이 계정 것을 꺼낸다 (account.js)
+  async claim(uid) {
+    const o = Account.owner(uid);
+    if (o === uid) return true;
+    if (Account.has(uid) || o) { Account.switchTo(uid); return true; }
+    // 로그인 안 하고 하던 기록: 이 계정이 처음이면 그대로 이어받는다.
+    // 누가 로그아웃한 뒤의 기록('')인데 이 계정에 서버 진행이 있으면 섞지 않는다
+    if (o === '') {
+      let cloud;
+      try { cloud = await this.getDoc('users', uid); } catch (e) { console.warn('진행을 확인하지 못했어요', e); return false; }
+      if (!this.user || this.user.uid !== uid) return false;
+      if (cloud) { Account.switchTo(uid); return true; }
+    }
+    Account.adopt(uid);
+    return true;
+  },
+  mine() { return !!this.user && save.data.owner === this.user.uid; },
 
   // 버튼을 누른 그 순간에 바로 불러야 팝업이 막히지 않는다 (await 뒤에 부르면 사파리가 막음)
   signIn() {
@@ -133,16 +154,22 @@ export const Net = {
     });
   },
 
-  signOut() {
-    if (this.fake) { this.fake.signOut(); this.user = null; this.myRank = {}; this.emit(); return Promise.resolve(); }
-    return auth ? A.signOut(auth) : Promise.resolve();
+  // 로그아웃: 진행을 서버에 올리고(늦으면 기다리지 않음) 기기에서는 따로 넣어 둔다
+  async signOut() {
+    clearTimeout(this.saveT);
+    await Promise.race([this.saveProgress(), new Promise((r) => setTimeout(r, 2500))]);
+    if (this.fake) await this.fake.signOut();
+    else if (auth) await A.signOut(auth);
+    if (save.data.owner) Account.switchTo('');
+    this.user = null; this.myRank = {};
+    this.emit();
   },
 
   // ---------- 순위표 ----------
   // 이 기기의 그 모드 최고 판을 올린다. 서버에 더 좋은 기록이 있으면 이름·강화만 맞춘다. 실패하면 다음에 다시
   async upload(mode = 'normal') {
     const run = save.data[BEST[mode]];
-    if (!this.user || !run || !(run.time > 0)) return null;
+    if (!this.mine() || !run || !(run.time > 0)) return null;
     const uid = this.user.uid, col = COL[mode], score = scoreOf(run);
     const sentKey = uid + ':' + mode, sent = save.data.sent || {};
     try {
@@ -177,10 +204,13 @@ export const Net = {
 
   // ---------- 영구 진행 ----------
   async syncProgress() {
-    if (!this.user) return;
+    if (!this.mine()) return;
     try {
-      const cloud = await this.getDoc('users', this.user.uid);
-      if (cloud && (cloud.earned || 0) > Prog.d.earned) { Prog.replace(cloud); this.emit(); }   // 서버가 더 진행됨 → 받아오기
+      const uid = this.user.uid, cloud = await this.getDoc('users', uid);
+      if (!this.mine() || this.user.uid !== uid) return;
+      // 서버가 더 진행됨 → 받아오기. 받은 합계가 같으면 더 쓴 쪽(남은 모이가 적은 쪽)이 나중 것이다
+      const ce = cloud ? cloud.earned || 0 : 0;
+      if (cloud && (ce > Prog.d.earned || (ce === Prog.d.earned && (cloud.coins || 0) < Prog.d.coins))) { Prog.replace(cloud); this.emit(); }
       else if (!cloud || Prog.d.earned > (cloud.earned || 0) || JSON.stringify(this.progDoc()) !== JSON.stringify(this.progDoc(cloud))) await this.saveProgress();
     } catch (e) { console.warn('진행을 맞추지 못했어요', e); }
   },
@@ -189,7 +219,7 @@ export const Net = {
     return d;
   },
   async saveProgress() {
-    if (!this.user) return;
+    if (!this.mine()) return;
     try { await this.setDoc('users', this.user.uid, this.progDoc()); } catch (e) { console.warn('진행을 저장하지 못했어요', e); }
   },
   saveProgressSoon() {

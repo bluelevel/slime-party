@@ -12,11 +12,12 @@ import { LevelUp } from './scenes/levelup.js';
 import { Result } from './scenes/result.js';
 import { Rank } from './scenes/rank.js';
 import { Nest } from './scenes/nest.js';
+import { Settings } from './scenes/settings.js';
 import { ShareScene } from './scenes/share.js';
 
 save.load();
 Prog.load();
-Sound.setEnabled(save.data.sound);
+Sound.apply(save.data.opt);
 measureSafe();
 
 // iOS 사파리: 터치할 때마다 소리를 깨운다 (처음 한 번이면 충분하지만 백그라운드 복귀 대비)
@@ -37,7 +38,7 @@ const game = new Phaser.Game({
   input: { activePointers: 3 },
   audio: { noAudio: true },
   banner: false,
-  scene: [Boot, Title, Game, Hud, LevelUp, Result, Nest, Rank, ShareScene],   // 순위표·공유는 어느 화면 위에도 뜨도록 맨 뒤
+  scene: [Boot, Title, Game, Hud, LevelUp, Result, Nest, Rank, ShareScene, Settings],   // 순위표·공유·설정은 어느 화면 위에도 뜨도록 맨 뒤
 });
 window.__game = game;
 

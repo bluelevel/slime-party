@@ -2,7 +2,8 @@
 // iOS 사파리는 첫 터치 안에서 AudioContext를 깨워야 소리가 난다.
 
 let ctx = null, master, sfxBus, musicBus, noiseBuf;
-let enabled = true;
+const MUSIC_VOL = [0, 0.08, 0.16], SFX_VOL = [0, 0.27, 0.55];   // 끔·작게·보통
+let vol = { music: 2, sfx: 2 };
 const last = {};
 let gemStep = 0, gemT = 0;
 
@@ -11,9 +12,9 @@ function init() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = enabled ? 1 : 0; master.connect(ctx.destination);
-  sfxBus = ctx.createGain(); sfxBus.gain.value = 0.55; sfxBus.connect(master);
-  musicBus = ctx.createGain(); musicBus.gain.value = 0.16; musicBus.connect(master);
+  master = ctx.createGain(); master.connect(ctx.destination);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_VOL[vol.sfx]; sfxBus.connect(master);
+  musicBus = ctx.createGain(); musicBus.gain.value = MUSIC_VOL[vol.music]; musicBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -95,13 +96,14 @@ export const Sound = {
     if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     if (ctx && musicOn && !musicTimer) this.music(true);
   },
-  setEnabled(v) {
-    enabled = v;
-    if (master) master.gain.value = v ? 1 : 0;
+  // 설정(save.data.opt)의 배경음·효과음 크기
+  apply(opt) {
+    vol = { music: opt.music, sfx: opt.sfx };
+    if (ctx) { sfxBus.gain.value = SFX_VOL[vol.sfx]; musicBus.gain.value = MUSIC_VOL[vol.music]; }
   },
-  get enabled() { return enabled; },
+  get vol() { return vol; },
   play(name) {
-    if (!ctx || !enabled || ctx.state !== 'running') return;
+    if (!ctx || !vol.sfx || ctx.state !== 'running') return;
     const now = performance.now();
     if (GAP[name] && now - (last[name] || 0) < GAP[name]) return;
     last[name] = now;
@@ -113,7 +115,7 @@ export const Sound = {
     clearInterval(musicTimer); musicTimer = null;
     if (on) {
       nextNote = ctx.currentTime + 0.1;
-      musicTimer = setInterval(() => { if (ctx.state === 'running' && enabled) schedule(); else nextNote = ctx.currentTime + 0.1; }, 90);
+      musicTimer = setInterval(() => { if (ctx.state === 'running' && vol.music) schedule(); else nextNote = ctx.currentTime + 0.1; }, 90);
     }
   },
   suspend() { if (ctx) ctx.suspend().catch(() => {}); },

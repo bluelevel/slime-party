@@ -82,7 +82,7 @@ export function fmtTime(sec) {
 // 저장 (기기 안에만). 실패해도 게임은 돌아간다
 const KEY = 'slimeparty.v1';
 export const save = {
-  data: { ver: 2, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, sound: true },
+  data: { ver: 2, bestTime: 0, bestKills: 0, bestLevel: 0, plays: 0, clears: 0, opt: null },
   load() {
     let stored = {};
     try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { /* 무시 */ }
@@ -92,6 +92,10 @@ export const save = {
       Object.assign(this.data, { bestTime: 0, bestKills: 0, bestLevel: 0, bestRun: null, ver: 2 });
       this.write();
     }
+    // 설정. 예전 '소리 끔'은 배경음·효과음 둘 다 끔으로 옮긴다
+    const on = this.data.sound === false ? 0 : 2;
+    this.data.opt = { music: on, sfx: on, shake: 1, num: 2, ...this.data.opt };
+    delete this.data.sound;
     return this.data;
   },
   write() {

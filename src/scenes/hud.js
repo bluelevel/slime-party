@@ -1,6 +1,6 @@
 // 화면 위 정보(경험치, 시간, 무기), 조이스틱, 일시정지
 import { PASSIVES, MAX_LV, xpNeed, weaponIcon, lvBadge } from '../data.js';
-import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
+import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Wake } from '../wake.js';
 
@@ -46,10 +46,11 @@ export class Hud extends Phaser.Scene {
     this.input.on('pointermove', this.onMove, this);
     this.input.on('pointerup', this.onUp, this);
     this.input.on('pointerupoutside', this.onUp, this);
-    this.onVis = () => { if (document.hidden) { if (!this.paused && !this.g.over && !this.g.inLevelUp) this.pause(); Sound.suspend(); } else Sound.resume(); };
+    this.onVis = () => { if (document.hidden) { this.g.saveRun(); if (!this.paused && !this.g.over && !this.g.inLevelUp) this.pause(); Sound.suspend(); } else Sound.resume(); };
     document.addEventListener('visibilitychange', this.onVis);
     this.events.once('shutdown', () => document.removeEventListener('visibilitychange', this.onVis));
     this.events.on('wake', () => { this.releaseJoy(); });
+    if (this.g.resumed) { this.g.resumed = false; this.pause(); }   // 이어서 하기: 준비되면 직접 누르게 멈춘 채로
   }
 
   onDown(ptr, over) {
@@ -87,6 +88,7 @@ export class Hud extends Phaser.Scene {
     this.releaseJoy();
     Wake.set(false);   // 쉬는 동안은 화면이 꺼져도 된다
     if (!this.g.inLevelUp) this.scene.pause('Game');
+    this.g.saveRun();
     const { w, h } = viewSize(this);
     const m = this.add.container(0, 0);
     const dim = this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.55).setOrigin(0).setInteractive();
@@ -96,10 +98,7 @@ export class Hud extends Phaser.Scene {
     panel.lineStyle(4, INKX, 1); panel.strokeRoundedRect(px - pw / 2, py - ph / 2, pw, ph, 26);
     const title = txt(this, px, py - ph / 2 + 44, '잠깐 쉬는 중', 30);
     const b1 = button(this, px, py - 30, pw - 60, 60, '계속하기', 0x7bd88f, () => this.resumeGame(), 26);
-    const soundLabel = () => (save.data.sound ? '소리: 켜짐' : '소리: 꺼짐');
-    const b2 = button(this, px, py + 46, pw - 60, 56, soundLabel(), 0x8ecbff, () => {
-      save.data.sound = !save.data.sound; save.write(); Sound.setEnabled(save.data.sound); b2.label.setText(soundLabel());
-    }, 22, () => Sound.play('click'));
+    const b2 = button(this, px, py + 46, pw - 60, 56, '설정', 0x8ecbff, () => this.scene.launch('Settings'), 22, () => Sound.play('click'));
     const b3 = button(this, px, py + 118, pw - 60, 56, '그만하기', 0xff8fab, () => this.askQuit(), 22, () => Sound.play('click'));
     m.add([dim, panel, title, b1, b2, b3]);
     this.menu = m;
@@ -155,13 +154,13 @@ export class Hud extends Phaser.Scene {
     const iy = ry + rh + 10;
     const sig = JSON.stringify([g.weapons, g.passives]);
     if (sig !== this.iconSig) { this.iconSig = sig; this.buildIcons(); }
-    this.icons.setPosition(12, iy);
+    this.icons.setPosition(12, iy).setVisible(!g.inLevelUp);   // 카드를 고를 때는 제목과 겹치지 않게 숨긴다
     this.killT.setText(String(g.kills)).setPosition(w - 14, iy + 15);
     this.killIc.setPosition(w - 32 - this.killT.width, iy + 15);
 
     // 알림
     let by = iy + 72;
-    if (g.banner && g.t < g.banner.until) {
+    if (g.banner && g.t < g.banner.until && !g.inLevelUp) {
       this.bannerT.setText(g.banner.text).setFontSize(g.banner.big ? 21 : 18).setPosition(w / 2, by + 17).setVisible(true);
       const bw = Math.min(w - 24, this.bannerT.width + 44);
       G.fillStyle(0xff8fab, 1); G.fillRoundedRect(w / 2 - bw / 2, by, bw, 34, 17);

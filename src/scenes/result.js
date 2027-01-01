@@ -105,6 +105,7 @@ export class Result extends Phaser.Scene {
   }
 
   again() {
+    this.scene.stop('Settings');
     this.scene.stop('Rank');
     this.scene.stop('Share');
     this.scene.stop('Hud');
