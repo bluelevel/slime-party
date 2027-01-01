@@ -1,7 +1,7 @@
 rules_version = '2';
 // 슬라임 파티 규칙. main에 푸시하면 GitHub Actions가 Firebase에 자동으로 올린다.
 // - 순위표(scores: 보통, scores_hard: 어려움): 누구나 볼 수 있고, 로그인한 사람은 자기 문서에만,
-//   기록은 좋아지는 쪽으로만 쓸 수 있다. 말이 안 되는 값(5분 초과, 점수 계산 불일치 등)은 받지 않는다
+//   기록은 좋아지는 쪽으로만 쓸 수 있다. 말이 안 되는 값(10분 초과, 점수 계산 불일치 등)은 받지 않는다
 // - 진행(users): 황금 모이·강화·친구들. 자기 것만 읽고 쓰며, 있는 강화·친구만, 받은 모이 합계는 줄거나 한 번에 2만 넘게 늘 수 없다
 // - 판 기록(runs)·오류 보고(errors): 로그인 없이도 새 문서만 만들 수 있다(읽기·고치기·지우기 불가). 모양과 크기를 엄격히 검사
 service cloud.firestore {
@@ -10,7 +10,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['name', 'time', 'kills', 'level', 'won', 'power', 'score', 'updated'])
         && d.keys().hasAll(['name', 'time', 'kills', 'level', 'won', 'power', 'score', 'updated'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 10
-        && d.time is number && d.time > 0 && d.time <= 300
+        && d.time is number && d.time > 0 && d.time <= 600
         && d.kills is int && d.kills >= 0 && d.kills <= 99999
         && d.kills <= d.time * 60 + 500                     // 버틴 시간에 비해 너무 많이 물리친 기록은 거절
         && d.level is int && d.level >= 1 && d.level <= 999
@@ -50,13 +50,13 @@ service cloud.firestore {
           'picks', 'lvAt', 'cause', 'revived', 'coins', 'tune', 'ab', 'dmg', 'ver', 'uid', 'created'])
         && d.keys().hasAll(['mode', 'char', 'time', 'kills', 'level', 'won', 'ver', 'uid', 'created'])
         && d.mode in ['normal', 'hard'] && d.char in ['chick', 'duck', 'penguin']
-        && num(d.time, 0, 300) && count(d.kills, 0, 99999) && count(d.level, 1, 999) && d.won is bool
+        && num(d.time, 0, 600) && count(d.kills, 0, 99999) && count(d.level, 1, 999) && d.won is bool
         && count(d.get('bosses', 0), 0, 20) && count(d.get('power', 0), 0, 50) && count(d.get('coins', 0), 0, 20000)
         && d.get('upg', {}) is map && d.get('upg', {}).size() <= 12
         && d.get('weapons', {}) is map && d.get('weapons', {}).size() <= 12
         && d.get('passives', {}) is map && d.get('passives', {}).size() <= 20
-        && d.get('picks', []) is list && d.get('picks', []).size() <= 80
-        && d.get('lvAt', []) is list && d.get('lvAt', []).size() <= 80
+        && d.get('picks', []) is list && d.get('picks', []).size() <= 120
+        && d.get('lvAt', []) is list && d.get('lvAt', []).size() <= 120
         && d.get('dmg', {}) is map && d.get('dmg', {}).size() <= 12      // 무기별로 준 피해
         && str(d.get('cause', ''), 20) && d.get('revived', false) is bool
         && d.get('tune', {}) is map && d.get('tune', {}).size() <= 20 && str(d.get('ab', ''), 20)
