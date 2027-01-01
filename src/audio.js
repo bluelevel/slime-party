@@ -57,6 +57,7 @@ const SFX = {
     tone('triangle', hz(semi), hz(semi), 0.09, 0.1);
   },
   levelup: () => [0, 4, 7, 12, 16].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.16, 0.14, i * 0.07)),
+  evolve: () => [0, 7, 12, 16, 19, 24].forEach((s, i) => { tone('triangle', hz(s), hz(s), 0.28, 0.13, i * 0.08); tone('sine', hz(s + 12), hz(s + 12), 0.2, 0.05, i * 0.08 + 0.04); }),
   pick: () => { tone('sine', 660, 1320, 0.12, 0.16); tone('triangle', hz(12), hz(12), 0.2, 0.1, 0.08); },
   hurt: () => { tone('square', 320, 90, 0.2, 0.08); noise(0.1, 900, 0.12); },
   boom: () => { noise(0.35, 900, 0.3); tone('sine', 140, 45, 0.3, 0.25); },

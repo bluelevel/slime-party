@@ -79,6 +79,23 @@ export const LOOKS = [
 export const lookOf = (lv) => LOOKS.filter((l) => lv >= l.at).length;
 export const MAX_LV = 5;
 
+// 무기 진화: 5레벨 무기 + 짝 능력(1레벨 이상)이면 레벨 업에 금색 진화 카드가 꼭 나온다. 진화한 무기는 레벨 6(EVO_LV)으로 센다
+export const EVO_LV = MAX_LV + 1;
+export const EVOS = {
+  star:   { need: 'clock',   name: '별똥별',      icon: 'ic_star2',   desc: '별똥별 5개가 슬라임을 3마리씩 꿰뚫어요',
+    stats: { count: 5, pierce: 3, dmg: 26, cd: 0.65, speed: 460 } },
+  heart:  { need: 'honey',   name: '하트 회오리', icon: 'ic_heart2',  desc: '큰 하트 9개가 두 겹으로 엇갈려 돌아요',
+    stats: { n: 4, n2: 5, r: 74, r2: 122, dmg: 20, spd: 3.6 } },
+  bubble: { need: 'feather', name: '무지개 방울', icon: 'ic_bubble2', desc: '훨씬 커지고, 3초마다 슬라임을 밀어내요',
+    stats: { r: 110, dmg: 23, slow: 0.4, wave: 3, waveDmg: 30 } },
+  rocket: { need: 'power',   name: '불꽃놀이',    icon: 'ic_rocket2', desc: '폭죽 4발, 터진 자리에서 작은 불꽃이 3번 더 펑!',
+    stats: { count: 4, dmg: 46, area: 72, bursts: 3, burstDmg: 18, burstArea: 44 } },
+};
+// 이 능력과 짝인 무기 (없으면 undefined)
+export const evoPair = (passive) => Object.keys(EVOS).find((id) => EVOS[id].need === passive);
+export const weaponIcon = (id, lv) => (lv >= EVO_LV ? EVOS[id].icon : WEAPONS[id].icon);
+export const lvBadge = (lv) => (lv >= EVO_LV ? '진화' : String(lv));
+
 export const PASSIVES = {
   boots:   { name: '날쌘 발',     icon: 'ic_boots',   desc: '이동 속도 +10%' },
   feather: { name: '튼튼 깃털',   icon: 'ic_feather', desc: '최대 체력 +20, 체력 20 회복' },
@@ -91,7 +108,8 @@ export const PASSIVES = {
 
 export function weaponStats(id, lv) {
   const s = {};
-  for (let i = 0; i < lv; i++) Object.assign(s, WEAPONS[id].stats[i]);
+  for (let i = 0; i < Math.min(lv, MAX_LV); i++) Object.assign(s, WEAPONS[id].stats[i]);
+  if (lv >= EVO_LV) Object.assign(s, EVOS[id].stats);
   return s;
 }
 

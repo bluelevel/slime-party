@@ -249,6 +249,34 @@ fs.mkdirSync(out, { recursive: true });
           out.push([!bad.length, `${W.name} Lv${lv}: ${d}${bad.length ? ' → ' + bad.join(', ') : ''}`]);
         }
       }
+      // 5-2) 무기 진화: 조건이 맞을 때만 카드가 나오고, 고르면 설명대로 바뀐다
+      const DE = await import('/src/data.js');
+      const keepW = g.weapons, keepP = g.passives;
+      const tries = () => { let n = 0; for (let i = 0; i < 40; i++) n += g.makeChoices().some((c) => c.kind === 'evo') ? 1 : 0; return n; };
+      for (const id in DE.EVOS) {
+        const E = DE.EVOS[id];
+        g.weapons = { [id]: 4 }; g.passives = { [E.need]: 1 }; const a = tries();
+        g.weapons = { [id]: 5 }; g.passives = {}; const b = tries();
+        g.passives = { [E.need]: 1 }; const c = tries();
+        g.pending = 1; g.inLevelUp = true; g.applyChoice({ kind: 'evo', id, lv: 5 });
+        const s = weaponStats(id, DE.EVO_LV), s5 = weaponStats(id, 5), d = tries();
+        const num = { star: [s.count, s.pierce], heart: [s.n + s.n2], bubble: [s.wave], rocket: [s.count, s.bursts] }[id];
+        const said = (E.desc.match(/\d+/g) || []).map(Number);
+        out.push([a === 0 && b === 0 && c === 40 && d === 0 && g.weapons[id] === DE.EVO_LV && s.dmg > s5.dmg && said.join() === num.join(),
+          `진화 ${WEAPONS[id].name} + ${PASSIVES[E.need].name} → ${E.name}: ${E.desc} (실제 ${num.join('/')})`]);
+      }
+      // 진화 무기 넷을 실제로 돌려서 둘레 슬라임이 다치는지
+      for (const id in DE.EVOS) {
+        clear(); g.weapons = { [id]: DE.EVO_LV }; g.passives = {}; g.recalc(); g.ws.star.cd = g.ws.rocket.cd = g.ws.bubble.cd = 0; g.ws.bubble.wave = 0.1;
+        const es = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, e = g.spawnEnemy('peach', g.p.x + Math.cos(a) * 95, g.p.y + Math.sin(a) * 95); e.hp = e.maxHp = 1e6; es.push(e); }
+        for (let i = 0; i < 60; i++) { g.buildGrid(); g.updateWeapons(1 / 30); }
+        const hurt = es.filter((e) => e.hp < 1e6).length, sum = Math.round(es.reduce((n, e) => n + 1e6 - e.hp, 0));
+        out.push([hurt >= (id === 'star' ? 5 : 8), `진화 ${DE.EVOS[id].name}: 2초 동안 12마리 중 ${hurt}마리, 피해 ${sum}`]);
+      }
+      clear(); g.rockets.forEach((r) => r.img.destroy()); g.rockets.length = 0; g.bursts.length = 0;
+      g.shots.forEach((x) => { x.dead = true; }); g.updateShots(0);
+      g.weapons = keepW; g.passives = keepP; g.recalc(); g.pending = 0; g.banner = null;
+
       // 6) 순위표 (가짜 서버): 점수 계산, 올리기, 순위, 더 나쁜 기록으로 덮어쓰지 않기, 모드별로 따로
       const { Net, scoreOf, COL } = await import('/src/net.js');
       const { save } = await import('/src/ui.js');

@@ -312,6 +312,32 @@ export function makeArt(scene) {
     c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(4, 20); c.lineTo(8, 27); c.lineTo(12, 20); c.closePath(); c.fill(); c.stroke();
   });
 
+  // 진화한 무기
+  tex(scene, 'star2', 32, 32, (c) => {
+    c.fillStyle = '#ffb020'; c.strokeStyle = INK; c.lineWidth = 2.2;
+    starPath(c, 16, 16.5, 13.5); c.fill(); c.stroke();
+    c.fillStyle = '#fff3b0'; starPath(c, 16, 16.5, 7.5); c.fill();
+  });
+  tex(scene, 'heart2', 34, 32, (c) => {
+    c.fillStyle = '#ff5d8a'; c.strokeStyle = INK; c.lineWidth = 2.4;
+    heartPath(c, 17, 17, 14.5); c.fill(); c.stroke();
+    c.fillStyle = '#ffd1dc'; heartPath(c, 17, 17, 7); c.fill();
+  });
+  tex(scene, 'aura2', 128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 20, 64, 64, 60);
+    g.addColorStop(0, 'rgba(255,255,255,0.03)'); g.addColorStop(1, 'rgba(200,180,255,0.28)');
+    c.fillStyle = g; circle(c, 64, 64, 60); c.fill();
+    ['#ff8fab', '#ffc94d', '#9ee6a4', '#8ecbff', '#b39cff'].forEach((col, i) => { c.globalAlpha = 0.75; c.strokeStyle = col; c.lineWidth = 2; circle(c, 64, 64, 60 - i * 1.9); c.stroke(); });
+    c.globalAlpha = 1; c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 4;
+    c.beginPath(); c.arc(64, 64, 45, Math.PI * 1.1, Math.PI * 1.4); c.stroke();
+  });
+  tex(scene, 'rocket2', 22, 36, (c) => {
+    c.strokeStyle = INK; c.lineWidth = 2.2;
+    c.fillStyle = '#b39cff'; c.beginPath(); c.moveTo(11, 2); c.quadraticCurveTo(20, 10, 18, 26); c.lineTo(4, 26); c.quadraticCurveTo(2, 10, 11, 2); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ffd84a'; starPath(c, 11, 16, 5.5); c.fill();
+    c.fillStyle = '#ff8fab'; c.beginPath(); c.moveTo(5, 26); c.lineTo(11, 35); c.lineTo(17, 26); c.closePath(); c.fill(); c.stroke();
+  });
+
   // 효과
   tex(scene, 'puff', 20, 20, (c) => { c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 2; circle(c, 10, 10, 8); c.fill(); c.stroke(); });
   tex(scene, 'spark', 16, 16, (c) => { c.fillStyle = '#fff'; starPath(c, 8, 8, 7, 0.35, 0, 4); c.fill(); });
@@ -388,6 +414,27 @@ export function makeArt(scene) {
     c.fillStyle = '#fff'; c.fillRect(-6, -3, 12, 3);
     c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(-5, 7); c.lineTo(0, 15); c.lineTo(5, 7); c.closePath(); c.fill(); c.stroke();
     c.restore();
+  });
+  // 진화한 무기 아이콘: 금색 바탕
+  const evoIc = (key, draw) => ic(key, '#ffcf4a', (c) => { draw(c); c.fillStyle = '#fff'; starPath(c, 35, 10, 5, 0.35, 0, 4); c.fill(); });
+  evoIc('ic_star2', (c) => {
+    c.strokeStyle = '#fff'; c.lineWidth = 3; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(8, 10); c.lineTo(16, 17); c.moveTo(15, 7); c.lineTo(20, 12); c.moveTo(6, 19); c.lineTo(11, 23); c.stroke();
+    c.fillStyle = '#fff3b0'; c.strokeStyle = INK; c.lineWidth = 2; starPath(c, 25, 26, 12); c.fill(); c.stroke();
+  });
+  evoIc('ic_heart2', (c) => {
+    c.strokeStyle = INK; c.lineWidth = 2;
+    c.fillStyle = '#ff8fab'; heartPath(c, 13, 16, 7); c.fill(); c.stroke(); heartPath(c, 32, 31, 7); c.fill(); c.stroke();
+    c.fillStyle = '#ff5d8a'; heartPath(c, 22, 24, 11); c.fill(); c.stroke();
+  });
+  evoIc('ic_bubble2', (c) => {
+    c.fillStyle = 'rgba(255,255,255,.75)'; circle(c, 22, 23, 13); c.fill();
+    ['#ff8fab', '#9ee6a4', '#8ecbff', '#b39cff'].forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 2.2; circle(c, 22, 23, 12 - i * 2); c.stroke(); });
+    c.strokeStyle = INK; c.lineWidth = 2; circle(c, 22, 23, 13.5); c.stroke();
+  });
+  evoIc('ic_rocket2', (c) => {
+    c.strokeStyle = INK; c.lineWidth = 2;
+    for (const [x, y, col] of [[14, 16, '#ff8fab'], [31, 19, '#8ecbff'], [20, 31, '#b39cff']]) { c.fillStyle = col; starPath(c, x, y, 9, 0.5, 0, 8); c.fill(); c.stroke(); c.fillStyle = '#fff'; circle(c, x, y, 2); c.fill(); }
   });
   ic('ic_boots', '#e6f7ee', (c) => {
     c.fillStyle = '#7bd88f'; c.strokeStyle = INK; c.lineWidth = 2;

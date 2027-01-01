@@ -1,5 +1,5 @@
 // 결과 화면
-import { WEAPONS, PASSIVES, CHARS } from '../data.js';
+import { PASSIVES, MAX_LV, CHARS, weaponIcon, lvBadge } from '../data.js';
 import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net } from '../net.js';
@@ -48,14 +48,14 @@ export class Result extends Phaser.Scene {
     });
 
     // 사용한 무기
-    const list = [...Object.keys(r.weapons).map((id) => [WEAPONS[id].icon, r.weapons[id]]),
+    const list = [...Object.keys(r.weapons).map((id) => [weaponIcon(id, r.weapons[id]), r.weapons[id]]),
       ...Object.keys(r.passives).map((id) => [PASSIVES[id].icon, r.passives[id]])];
     const size = 34, gap = 6, n = list.length, per = Math.min(n, Math.floor((pw - 40) / (size + gap)));
     list.forEach(([icon, lv], i) => {
       const row = Math.floor(i / per), col = i % per, cnt = Math.min(per, n - row * per);
       const x = px - (cnt * (size + gap) - gap) / 2 + col * (size + gap) + size / 2, y = top + 364 + row * (size + gap);
       this.add.image(x, y, icon).setScale(TS * size / 44);
-      txt(this, x + 12, y + 11, String(lv), 13, '#ffffff', { stroke: INK, st: 4 });
+      txt(this, lv > MAX_LV ? x : x + 12, y + 12, lvBadge(lv), lv > MAX_LV ? 12 : 13, '#ffffff', { stroke: INK, st: 4 });
     });
 
     const d = save.data;

@@ -2,6 +2,7 @@
 import {
   ENEMIES, BOSSES, SWARMS, CLEAR_TIME, WEAPONS, PASSIVES, MAX_LV,
   spawnWeights, spawnRate, maxEnemies, hpScale, xpNeed, weaponStats, UPGRADES, CHARS, HARD, TUNE, LOOKS, lookOf,
+  EVOS, EVO_LV,
 } from '../data.js';
 import { Prog } from '../prog.js';
 import { TS, DPR, FONT, INK, setupCam, viewSize, save, eul } from '../ui.js';
@@ -49,8 +50,8 @@ export class Game extends Phaser.Scene {
     this.events.once('shutdown', () => Wake.set(false));
     this.weapons = { [this.ch.weapon]: 1 };
     this.passives = {};
-    this.ws = { star: { cd: 0.4 }, heart: { ang: 0, imgs: [] }, bubble: { cd: 0, img: null }, rocket: { cd: 1.2 } };
-    if (this.dbg.lv) for (const id in WEAPONS) this.weapons[id] = Math.min(MAX_LV, this.dbg.lv);
+    this.ws = { star: { cd: 0.4 }, heart: { ang: 0, imgs: [] }, bubble: { cd: 0, img: null, wave: 3 }, rocket: { cd: 1.2 } };
+    if (this.dbg.lv) for (const id in WEAPONS) this.weapons[id] = Math.min(EVO_LV, this.dbg.lv);
 
     this.groundL = this.add.layer().setDepth(0);
     this.gemL = this.add.layer().setDepth(5);
@@ -64,7 +65,7 @@ export class Game extends Phaser.Scene {
     this.enemies = []; this.enemyPool = []; this.sid = 0;
     this.gems = []; this.gemPool = [];
     this.shots = []; this.shotPool = [];
-    this.rockets = [];
+    this.rockets = []; this.bursts = [];
     this.items = [];
     this.texts = []; this.textPool = [];
     this.rings = [];
@@ -125,17 +126,25 @@ export class Game extends Phaser.Scene {
     this.regen = 0.5 * (P.honey || 0);
   }
 
+  // 지금 진화할 수 있는 무기들: 5레벨 + 짝 능력
+  evoReady() { return Object.keys(EVOS).filter((id) => this.weapons[id] === MAX_LV && this.passives[EVOS[id].need]); }
+
   makeChoices() {
-    const pool = [];
+    const pool = [], evo = this.evoReady();
     for (const id in WEAPONS) {
       const lv = this.weapons[id] || 0;
       if (lv < MAX_LV) pool.push({ kind: 'weapon', id, lv, w: lv === 0 ? 1.3 : 1 });
     }
     for (const id in PASSIVES) {
       const lv = this.passives[id] || 0;
-      if (lv < MAX_LV) pool.push({ kind: 'passive', id, lv, w: 0.75 });
+      if (lv < MAX_LV) {
+        // 5레벨 무기가 짝을 기다리고 있으면 그 능력이 더 잘 나온다
+        const waiting = !lv && Object.keys(EVOS).some((w) => EVOS[w].need === id && this.weapons[w] === MAX_LV);
+        pool.push({ kind: 'passive', id, lv, w: waiting ? 2 : 0.75 });
+      }
     }
     const out = [];
+    if (evo.length) out.push({ kind: 'evo', id: evo[Math.floor(Math.random() * evo.length)], lv: MAX_LV });
     while (out.length < 3 && pool.length) {
       let sum = 0; pool.forEach((c) => (sum += c.w));
       let r = Math.random() * sum, i = 0;
@@ -151,7 +160,8 @@ export class Game extends Phaser.Scene {
     if (c.kind === 'weapon') this.weapons[c.id] = (this.weapons[c.id] || 0) + 1;
     else if (c.kind === 'passive') {
       this.passives[c.id] = (this.passives[c.id] || 0) + 1;
-    } else this.p.hp += 40;
+    } else if (c.kind === 'evo') this.evolve(c.id);
+    else this.p.hp += 40;
     this.recalc();
     this.p.hp = Math.min(this.p.hp, this.p.maxHp);
     this.pending--;
@@ -160,6 +170,17 @@ export class Game extends Phaser.Scene {
     this.scene.stop('LevelUp');
     this.scene.resume();
     return null;
+  }
+
+  evolve(id) {
+    const p = this.p;
+    this.weapons[id] = EVO_LV;
+    if (id === 'bubble') this.ws.bubble.wave = 0.6;
+    p.lookT = 0.5;
+    this.banner = { text: `진화! ${WEAPONS[id].name} → ${EVOS[id].name}`, until: this.t + 3, big: true };
+    this.ring(p.x, p.y, 150, 0xffd84a, 0.7); this.ring(p.x, p.y, 90, 0xff8fab, 0.5);
+    this.fxSpark.explode(40, p.x, p.y);
+    Sound.play('evolve');
   }
 
   // ---------- 매 프레임 ----------
@@ -186,7 +207,8 @@ export class Game extends Phaser.Scene {
       const b = BOSSES[this.nextBoss];
       if (this.t >= b.at - 10) {
         if (!this.bossWarned) { this.bossWarned = true; Sound.play('warn'); }
-        this.banner = { text: `${b.name} 등장까지 ${Math.max(0, Math.ceil(b.at - this.t))}초`, until: this.t + 0.2 };
+        // 진화·모습 변화 같은 큰 알림이 떠 있으면 잠깐 양보한다
+        if (!(this.banner && this.banner.big && this.t < this.banner.until)) this.banner = { text: `${b.name} 등장까지 ${Math.max(0, Math.ceil(b.at - this.t))}초`, until: this.t + 0.2 };
       }
       if (this.t >= b.at) { this.spawnBoss(b); this.nextBoss++; this.bossWarned = false; }
     }
@@ -549,15 +571,17 @@ export class Game extends Phaser.Scene {
     // 하트
     const hs = this.ws.heart;
     if (W.heart) {
-      const c = st.heart;
-      while (hs.imgs.length < c.n) { const im = this.add.image(0, 0, 'heart').setScale(TS); this.shotL.add(im); hs.imgs.push(im); }
+      const c = st.heart, n2 = c.n2 || 0, hr = n2 ? 13 : 10;   // 진화하면 바깥 겹(n2개)이 반대로 돈다
+      while (hs.imgs.length < c.n + n2) { const im = this.add.image(0, 0, 'heart').setScale(TS); this.shotL.add(im); hs.imgs.push(im); }
+      if (n2 && !hs.evo) { hs.evo = true; hs.imgs.forEach((im) => im.setTexture('heart2')); }
       hs.ang += c.spd * dt;
       hs.imgs.forEach((im, i) => {
-        const a = hs.ang + (i / c.n) * Math.PI * 2;
-        const x = p.x + Math.cos(a) * c.r, y = p.y + Math.sin(a) * c.r;
+        const out = i >= c.n, r = out ? c.r2 : c.r;
+        const a = out ? -hs.ang * 0.75 + ((i - c.n) / n2) * Math.PI * 2 : hs.ang + (i / c.n) * Math.PI * 2;
+        const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
         im.setPosition(x, y).setScale(TS * (1 + 0.1 * Math.sin(this.t * 10 + i)));
-        this.query(x, y, 10 + this.maxR, (e) => {
-          const min = e.r + 10;
+        this.query(x, y, hr + this.maxR, (e) => {
+          const min = e.r + hr;
           if ((e.x - x) ** 2 + (e.y - y) ** 2 < min * min && this.t - e.hitHeart > 0.42) {
             e.hitHeart = this.t;
             this.hitEnemy(e, c.dmg, e.x - p.x, e.y - p.y, 170);
@@ -569,6 +593,11 @@ export class Game extends Phaser.Scene {
     if (W.bubble) {
       const b = this.ws.bubble, c = st.bubble;
       if (!b.img) { b.img = this.add.image(0, 0, 'aura'); this.auraL.add(b.img); }
+      if (c.wave) {
+        if (!b.evo) { b.evo = true; b.img.setTexture('aura2'); }
+        b.wave -= dt;
+        if (b.wave <= 0) { b.wave = c.wave; this.bubbleWave(c); }
+      }
       b.img.setPosition(p.x, p.y).setScale(TS * c.r / 60 * (1 + 0.03 * Math.sin(this.t * 5))).setRotation(this.t * 0.6);
       b.cd -= dt;
       if (b.cd <= 0) {
@@ -606,13 +635,25 @@ export class Game extends Phaser.Scene {
     this.updateRockets(dt);
   }
 
+  // 무지개 방울: 방울 안팎의 슬라임을 바깥으로 밀어낸다
+  bubbleWave(c) {
+    const p = this.p, R = c.r + 30;
+    [0xff8fab, 0xffd84a, 0x8ecbff].forEach((col, i) => this.ring(p.x, p.y, R - i * 14, col, 0.45 + i * 0.08));
+    this.query(p.x, p.y, R + this.maxR, (e) => {
+      const dx = e.x - p.x, dy = e.y - p.y, min = R + e.r * 0.5;
+      if (dx * dx + dy * dy < min * min) this.hitEnemy(e, c.waveDmg, dx, dy, 520, true);
+    });
+    Sound.play('jump');
+  }
+
   fireStar(a, c) {
     let s = this.shotPool.pop();
     if (!s) { s = { img: this.add.image(0, 0, 'star') }; this.shotL.add(s.img); }
-    s.img.setVisible(true).setScale(TS);
+    const evo = this.weapons.star >= EVO_LV;
+    s.img.setTexture(evo ? 'star2' : 'star').setVisible(true).setScale(TS);
     Object.assign(s, {
       x: this.p.x, y: this.p.y, vx: Math.cos(a) * c.speed, vy: Math.sin(a) * c.speed,
-      life: 1.3, dmg: c.dmg, pierce: c.pierce, hit: new Set(), dead: false,
+      life: 1.3, dmg: c.dmg, pierce: c.pierce, hit: new Set(), dead: false, evo, trail: 0,
     });
     this.shots.push(s);
   }
@@ -621,6 +662,7 @@ export class Game extends Phaser.Scene {
     for (const s of this.shots) {
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       s.img.setPosition(s.x, s.y).setRotation(this.t * 12);
+      if (s.evo && (s.trail -= dt) <= 0) { s.trail = 0.05; this.fxDot.explode(1, s.x, s.y); }
       this.query(s.x, s.y, 7 + this.maxR, (e) => {
         if (s.dead || s.hit.has(e)) return;
         const min = e.r + 7;
@@ -639,7 +681,7 @@ export class Game extends Phaser.Scene {
   }
 
   fireRocket(tx, ty, c, i) {
-    const img = this.add.image(this.p.x, this.p.y, 'rocket').setScale(TS);
+    const img = this.add.image(this.p.x, this.p.y, c.bursts ? 'rocket2' : 'rocket').setScale(TS);
     this.shotL.add(img);
     const side = i % 2 ? 1 : -1;
     this.rockets.push({ img, sx: this.p.x, sy: this.p.y, tx, ty, k: 0, dur: Math.max(0.35, Math.hypot(tx - this.p.x, ty - this.p.y) / 330), bend: side * rand(30, 70), c, trail: 0 });
@@ -647,6 +689,10 @@ export class Game extends Phaser.Scene {
   }
 
   updateRockets(dt) {
+    for (let i = this.bursts.length - 1; i >= 0; i--) {
+      const b = this.bursts[i];
+      if ((b.t -= dt) <= 0) { this.bursts.splice(i, 1); this.explode(b.x, b.y, b.c); }
+    }
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const r = this.rockets[i];
       r.k += dt / r.dur;
@@ -667,8 +713,16 @@ export class Game extends Phaser.Scene {
   }
 
   explode(x, y, c) {
-    this.ring(x, y, c.area, 0xffd84a, 0.35);
-    this.fxSpark.explode(14, x, y);
+    this.ring(x, y, c.area, c.color || 0xffd84a, 0.35);
+    this.fxSpark.explode(c.small ? 6 : 14, x, y);
+    // 불꽃놀이: 둘레에서 작은 불꽃이 차례로 터진다
+    if (c.bursts) {
+      const a0 = rand(0, 6.28), d = c.area * 0.85;
+      for (let i = 0; i < c.bursts; i++) {
+        const a = a0 + (i / c.bursts) * Math.PI * 2;
+        this.bursts.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, t: 0.16 + i * 0.09, c: { dmg: c.burstDmg, area: c.burstArea, small: true, color: [0xff8fab, 0x8ecbff, 0x9ee6c4][i % 3] } });
+      }
+    }
     this.shake(80, 0.003);
     Sound.play('boom');
     this.query(x, y, c.area + this.maxR, (e) => {

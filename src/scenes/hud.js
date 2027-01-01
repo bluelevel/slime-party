@@ -1,5 +1,5 @@
 // 화면 위 정보(경험치, 시간, 무기), 조이스틱, 일시정지
-import { WEAPONS, PASSIVES, xpNeed } from '../data.js';
+import { PASSIVES, MAX_LV, xpNeed, weaponIcon, lvBadge } from '../data.js';
 import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Wake } from '../wake.js';
@@ -199,14 +199,14 @@ export class Hud extends Phaser.Scene {
 
   buildIcons() {
     this.icons.removeAll(true);
-    const list = [...Object.keys(this.g.weapons).map((id) => [WEAPONS[id].icon, this.g.weapons[id]]),
+    const list = [...Object.keys(this.g.weapons).map((id) => [weaponIcon(id, this.g.weapons[id]), this.g.weapons[id]]),
       ...Object.keys(this.g.passives).map((id) => [PASSIVES[id].icon, this.g.passives[id]])];
     const { w } = viewSize(this);
     const size = 30, gap = 4, perRow = Math.max(4, Math.floor((w - 100) / (size + gap)));
     list.forEach(([icon, lv], i) => {
       const x = (i % perRow) * (size + gap) + size / 2, y = Math.floor(i / perRow) * (size + gap) + size / 2;
       const im = this.add.image(x, y, icon).setScale(TS * size / 44);
-      const b = txt(this, x + 11, y + 10, String(lv), 13, '#ffffff', { stroke: INK, st: 4 });
+      const b = txt(this, lv > MAX_LV ? x : x + 11, y + 11, lvBadge(lv), lv > MAX_LV ? 12 : 13, '#ffffff', { stroke: INK, st: 4 });
       this.icons.add([im, b]);
     });
   }
