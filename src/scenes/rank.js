@@ -1,6 +1,7 @@
 // 순위표: 친구들 기록 상위 10명. 구글 로그인하면 내 기록이 올라간다
-import { INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime } from '../ui.js';
+import { INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime } from '../ui.js';
 import { Sound } from '../audio.js';
+import { CLEAR_TIME } from '../data.js';
 import { Net, COL } from '../net.js';
 
 const ROWS = 10;
@@ -13,18 +14,11 @@ export class Rank extends Phaser.Scene {
     setupCam(this);
     this.mode = data && data.mode === 'hard' ? 'hard' : 'normal';
     const { w, h } = viewSize(this);
-    this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.6).setOrigin(0).setInteractive();
     const pw = Math.min(w - 28, 384), ph = Math.min(h - SAFE.top - SAFE.bottom - 32, 640);
     const px = w / 2, top = SAFE.top + (h - SAFE.top - SAFE.bottom - ph) / 2;
     this.L = { pw, ph, px, top, left: px - pw / 2 };
-    const g = this.add.graphics();
-    g.fillStyle(INKX, 0.25); g.fillRoundedRect(px - pw / 2, top + 8, pw, ph, 28);
-    g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(px - pw / 2, top, pw, ph, 28);
-    g.lineStyle(4, INKX, 1); g.strokeRoundedRect(px - pw / 2, top, pw, ph, 28);
-    const title = txt(this, px, top + 44, '순위표', 38, '#ffd84a', { stroke: INK, st: 8 });
-    title.setScale(0.4);
-    this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
-    txt(this, px, top + 80, '오래 버틴 순서, 같으면 많이 물리친 순서   ★ 강화 단계', 14, '#9a827c');
+    panel(this, { pw, ph, top, title: '순위표', color: 0xffc94d, icon: 'ui_trophy', headH: 56, titleY: 35 });
+    txt(this, px, top + 81, '오래 버틴 순서, 같으면 많이 물리친 순서   ★ 강화 단계', 14, '#9a827c');
     this.tabs = this.add.container(0, 0);
     this.drawTabs();
 
@@ -110,7 +104,7 @@ export class Rank extends Phaser.Scene {
     if (n <= 3) { g.fillStyle(MEDAL[n - 1], 1); g.fillCircle(cx, y, 14); g.lineStyle(2.5, INKX, 1); g.strokeCircle(cx, y, 14); }
     const parts = [g, txt(this, cx, y, String(n), n <= 3 ? 17 : 18, INK)];
     const kills = txt(this, left + pw - 26, y, `${r.kills}마리`, 15, '#9a827c', { ox: 1 });
-    const time = txt(this, left + pw - 32 - kills.width, y, fmtTime(r.time), 20, r.won ? '#e8557a' : INK, { ox: 1 });
+    const time = txt(this, left + pw - 32 - kills.width, y, fmtTime(r.time), 20, r.time >= CLEAR_TIME ? '#e8557a' : INK, { ox: 1 });
     // 이름 + 강화 단계. 자리가 모자라면 이름을 줄인다
     const power = r.power !== undefined ? txt(this, 0, y + 1, '★' + r.power, 13, '#e8a33d', { ox: 0 }) : null;
     const room = (time.x - time.width - 10) - (left + 62) - (power ? power.width + 6 : 0);

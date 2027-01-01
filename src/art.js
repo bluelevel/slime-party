@@ -115,6 +115,11 @@ export function drawSlime(c, cx, cy, s, col, o = {}) {
     c.beginPath(); c.moveTo(cx, cy - s * 0.9); c.lineTo(cx, cy - s * 0.28); c.stroke(); c.setLineDash([]);
     drawSlime(c, cx + s * 0.72, cy + s * 0.4, s * 0.48, '#c8ecff', { shadow: false, lw: 2, hurt: o.hurt });
   }
+  if (o.gold) {
+    // 보물: 반짝이는 별
+    c.fillStyle = '#fff'; starPath(c, cx + s * 0.62, cy - s * 0.72, s * 0.3, 0.35, 0, 4); c.fill();
+    starPath(c, cx - s * 0.1, cy - s * 0.98, s * 0.2, 0.35, 0, 4); c.fill();
+  }
   if (o.leaf) {
     c.fillStyle = '#7bd88f'; c.lineWidth = 2;
     c.beginPath(); c.ellipse(cx + s * 0.18, cy - s * 0.98, s * 0.26, s * 0.12, -0.5, 0, TAU); c.fill(); c.stroke();
@@ -294,8 +299,9 @@ export function makeArt(scene) {
   // 슬라임들
   // 슬라임·보스마다 맞은 얼굴(_hurt)도 같이
   const sl = (key, s, col, o = {}) => {
-    tex(scene, key, s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
-    tex(scene, key + '_hurt', s * 2.5 + 8, s * 2.5 + 8, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, { ...o, hurt: true }));
+    const W = s * (2.5 + (o.room || 0)) + 8;
+    tex(scene, key, W, W, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, o));
+    tex(scene, key + '_hurt', W, W, (c, w, h) => drawSlime(c, w / 2, h * 0.54, s, col, { ...o, hurt: true }));
   };
   sl('slime_mint', 12, '#9ee6c4');
   sl('slime_grape', 10, '#c9b6ff');
@@ -305,8 +311,12 @@ export function makeArt(scene) {
   sl('slime_baby', 9, '#c8ecff');
   sl('slime_bomb', 14, '#ff8a75', { angry: true, fuse: true });
   sl('slime_spit', 15, '#b7dd6b', { spit: true });
+  sl('slime_gold', 14, '#ffd84a', { gold: true });
   sl('boss1', 44, '#8edfb8', { crown: true, angry: true, lw: 4, shadow: false });
   sl('boss2', 48, '#b39cff', { crown: true, angry: true, lw: 4, shadow: false });
+  sl('boss4', 46, '#b7dd6b', { crown: true, spit: true, lw: 4, shadow: false });
+  sl('boss5', 48, '#8fd3f4', { crown: true, twin: true, angry: true, lw: 4, shadow: false });
+  sl('boss6', 48, '#ff8a75', { fuse: true, angry: true, lw: 4, shadow: false, room: 0.3 });
   sl('boss3', 54, '#ffd56b', { crown: true, angry: true, lw: 4.5, shadow: false });
   tex(scene, 'shadow', 64, 24, (c) => { c.fillStyle = 'rgba(80,50,30,.18)'; c.beginPath(); c.ellipse(32, 12, 30, 10, 0, 0, TAU); c.fill(); });
 
@@ -339,6 +349,39 @@ export function makeArt(scene) {
     c.fillStyle = '#ff6b8b'; c.beginPath(); c.moveTo(8, 2); c.quadraticCurveTo(14, 8, 13, 20); c.lineTo(3, 20); c.quadraticCurveTo(2, 8, 8, 2); c.closePath(); c.fill(); c.stroke();
     c.fillStyle = '#fff'; c.fillRect(4, 11, 8, 3);
     c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(4, 20); c.lineTo(8, 27); c.lineTo(12, 20); c.closePath(); c.fill(); c.stroke();
+  });
+
+  // 번개 구름: 번개 줄기, 꽃잎 부메랑
+  tex(scene, 'bolt', 34, 96, (c) => {
+    c.fillStyle = '#fff3a0'; c.strokeStyle = INK; c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(20, 2); c.lineTo(7, 50); c.lineTo(16, 50); c.lineTo(11, 94); c.lineTo(29, 38); c.lineTo(19, 38); c.lineTo(30, 2); c.closePath(); c.fill(); c.stroke();
+  });
+  tex(scene, 'cloudy', 50, 32, (c) => {
+    c.fillStyle = '#e4dcff'; c.strokeStyle = INK; c.lineWidth = 2.4;
+    c.beginPath(); c.moveTo(10, 28); c.arc(11, 20, 8, Math.PI * 0.55, Math.PI * 1.45); c.arc(24, 13, 10, Math.PI * 1.05, Math.PI * 1.9); c.arc(38, 19, 9, Math.PI * 1.45, Math.PI * 0.5); c.closePath(); c.fill(); c.stroke();
+  });
+  const petal = (key, r, col, mid) => tex(scene, key, r * 2 + 6, r * 2 + 6, (c) => {
+    const m = r + 3;
+    c.strokeStyle = INK; c.lineWidth = 2.2; c.fillStyle = col;
+    for (let k = 0; k < 3; k++) { c.save(); c.translate(m, m); c.rotate(k * TAU / 3); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-r * 0.75, -r * 0.5, -r * 0.1, -r); c.quadraticCurveTo(r * 0.75, -r * 0.7, 0, 0); c.fill(); c.stroke(); c.restore(); }
+    c.fillStyle = mid; circle(c, m, m, r * 0.24); c.fill(); c.stroke();
+  });
+  petal('petal', 14, '#ffc2e0', '#ffd84a');
+  petal('petal2', 24, '#ff9ccc', '#fff3b0');
+  // 보스 기술: 침방울, 떨어지는 폭탄, 돌진할 길
+  tex(scene, 'bossshot', 24, 24, (c) => {
+    c.fillStyle = '#ff6b8b'; c.strokeStyle = INK; c.lineWidth = 2.6; circle(c, 12, 12, 9); c.fill(); c.stroke();
+    c.fillStyle = '#ffd1dc'; circle(c, 10, 9.5, 3); c.fill();
+  });
+  tex(scene, 'bombfall', 36, 42, (c) => {
+    c.strokeStyle = INK; c.lineWidth = 2.6; c.fillStyle = '#5d5470'; circle(c, 18, 26, 13); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(18, 13); c.quadraticCurveTo(19, 6, 26, 7); c.stroke();
+    c.fillStyle = '#ffd84a'; c.lineWidth = 1.6; starPath(c, 28, 7, 5.5, 0.5, 0, 6); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(13, 21, 3.6, 2.2, -0.6, 0, TAU); c.fill();
+  });
+  tex(scene, 'lane', 64, 24, (c) => {
+    c.fillStyle = 'rgba(255,90,120,.28)'; c.fillRect(0, 0, 64, 24);
+    c.fillStyle = 'rgba(255,90,120,.5)'; for (let x = 4; x < 64; x += 32) { c.beginPath(); c.moveTo(x, 3); c.lineTo(x + 14, 12); c.lineTo(x, 21); c.lineTo(x + 7, 12); c.closePath(); c.fill(); }
   });
 
   // 진화한 무기
@@ -525,6 +568,13 @@ export function makeArt(scene) {
     ['#ff8fab', '#9ee6a4', '#8ecbff', '#b39cff'].forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 2.2; circle(c, 22, 23, 12 - i * 2); c.stroke(); });
     c.strokeStyle = INK; c.lineWidth = 2; circle(c, 22, 23, 13.5); c.stroke();
   });
+  const cloudIc = (c, y, col) => { c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(14, y + 2, 6, Math.PI * 0.5, Math.PI * 1.5); c.arc(22, y - 3, 7, Math.PI * 1.1, Math.PI * 1.9); c.arc(31, y + 2, 6, Math.PI * 1.5, Math.PI * 0.5); c.closePath(); c.fill(); c.stroke(); };
+  const boltIc = (c, x, y, k) => { c.fillStyle = '#ffd84a'; c.strokeStyle = INK; c.lineWidth = 1.8; c.beginPath(); c.moveTo(x + 2 * k, y); c.lineTo(x - 5 * k, y + 9 * k); c.lineTo(x, y + 9 * k); c.lineTo(x - 3 * k, y + 17 * k); c.lineTo(x + 6 * k, y + 6 * k); c.lineTo(x + k, y + 6 * k); c.lineTo(x + 5 * k, y); c.closePath(); c.fill(); c.stroke(); };
+  ic('ic_cloud', '#ece6ff', (c) => { boltIc(c, 22, 20, 1); cloudIc(c, 16, '#ffffff'); });
+  evoIc('ic_cloud2', (c) => { boltIc(c, 13, 21, 0.9); boltIc(c, 30, 21, 0.9); boltIc(c, 22, 22, 1); cloudIc(c, 16, '#b39cff'); });
+  const petalIc = (c, x, y, r, col) => { c.strokeStyle = INK; c.lineWidth = 1.8; for (let k = 0; k < 5; k++) { const a = k * TAU / 5 - 1.57; c.fillStyle = col; circle(c, x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.72); c.fill(); c.stroke(); } c.fillStyle = '#ffd84a'; circle(c, x, y, r * 0.6); c.fill(); c.stroke(); };
+  ic('ic_petal', '#ffe9f4', (c) => petalIc(c, 22, 23, 7.5, '#ffb3d6'));
+  evoIc('ic_petal2', (c) => { petalIc(c, 14, 16, 4.5, '#ffd1e6'); petalIc(c, 32, 31, 4.5, '#ffd1e6'); petalIc(c, 22, 24, 6.5, '#ff8fc4'); });
   evoIc('ic_rocket2', (c) => {
     c.strokeStyle = INK; c.lineWidth = 2;
     for (const [x, y, col] of [[14, 16, '#ff8fab'], [31, 19, '#8ecbff'], [20, 31, '#b39cff']]) { c.fillStyle = col; starPath(c, x, y, 9, 0.5, 0, 8); c.fill(); c.stroke(); c.fillStyle = '#fff'; circle(c, x, y, 2); c.fill(); }
@@ -581,6 +631,36 @@ export function makeArt(scene) {
     c.fillStyle = '#fff'; c.fillRect(19.5, 15, 5, 14); c.fillRect(15, 19.5, 14, 5);
   });
   ic('ic_seed', '#fff6c2', (c) => drawSeed(c, 22, 23, 11));
+  // 메뉴 그림
+  const ui = (key, draw) => tex(scene, key, 36, 36, (c) => { c.strokeStyle = INK; c.lineWidth = 2.4; draw(c); });
+  ui('ui_gear', (c) => {
+    c.fillStyle = '#ffffff'; c.beginPath();
+    for (let i = 0; i < 32; i++) { const a = i / 32 * TAU, r = i % 4 < 2 ? 14.5 : 10.5; c.lineTo(18 + Math.cos(a) * r, 18 + Math.sin(a) * r); }
+    c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#8ecbff'; circle(c, 18, 18, 4.6); c.fill(); c.stroke();
+  });
+  ui('ui_nest', (c) => {
+    [[11, 16, '#fff6c2'], [25, 16, '#d3f0ff'], [18, 13, '#ffffff']].forEach(([x, y, col]) => { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, 6.4, 8.2, 0, 0, TAU); c.fill(); c.stroke(); });
+    c.fillStyle = '#d9a066'; c.beginPath(); c.moveTo(3, 19); c.quadraticCurveTo(18, 25, 33, 19); c.quadraticCurveTo(32, 33, 18, 33); c.quadraticCurveTo(4, 33, 3, 19); c.fill(); c.stroke();
+    c.lineWidth = 1.5; c.beginPath(); c.moveTo(8, 26); c.lineTo(15, 28); c.moveTo(20, 26); c.lineTo(28, 25); c.moveTo(14, 31); c.lineTo(22, 30); c.stroke();
+  });
+  ui('ui_trophy', (c) => {
+    c.beginPath(); c.arc(8, 11, 5, 0, TAU); c.stroke(); c.beginPath(); c.arc(28, 11, 5, 0, TAU); c.stroke();
+    c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(8, 4); c.lineTo(28, 4); c.quadraticCurveTo(28, 21, 18, 22); c.quadraticCurveTo(8, 21, 8, 4); c.closePath(); c.fill(); c.stroke();
+    c.fillRect(16, 22, 4, 5); c.strokeRect(16, 22, 4, 5); c.fillStyle = '#d9a066'; c.beginPath(); c.roundRect(10, 27, 16, 6, 2); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; starPath(c, 18, 12, 4.6, 0.5, -Math.PI / 2, 5); c.fill();
+  });
+  ui('ui_mail', (c) => { c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(3, 17); c.lineTo(33, 4); c.lineTo(24, 32); c.lineTo(16, 23); c.closePath(); c.fill(); c.stroke(); c.beginPath(); c.moveTo(33, 4); c.lineTo(16, 23); c.lineTo(15, 31); c.lineTo(20, 27); c.stroke(); });
+  ui('ui_book', (c) => {
+    c.fillStyle = '#9ee6c4'; c.beginPath(); c.roundRect(3, 7, 30, 23, 3); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(18, 10); c.quadraticCurveTo(12, 6, 6, 8); c.lineTo(6, 26); c.quadraticCurveTo(12, 24, 18, 28); c.quadraticCurveTo(24, 24, 30, 26); c.lineTo(30, 8); c.quadraticCurveTo(24, 6, 18, 10); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(18, 10); c.lineTo(18, 28); c.stroke();
+  });
+  ui('ui_tea', (c) => { c.fillStyle = '#ffffff'; c.beginPath(); c.arc(26, 19, 5, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(6, 13); c.lineTo(26, 13); c.quadraticCurveTo(26, 29, 16, 29); c.quadraticCurveTo(6, 29, 6, 13); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#ff8fab'; heartPath(c, 16, 20, 4); c.fill(); c.lineWidth = 2; c.beginPath(); c.moveTo(12, 9); c.quadraticCurveTo(9, 6, 12, 3); c.moveTo(19, 9); c.quadraticCurveTo(16, 6, 19, 3); c.stroke(); });
+  tex(scene, 'ui_cloud', 120, 60, (c) => { c.fillStyle = '#ffffff'; [[30, 38, 18], [55, 28, 24], [84, 34, 20], [100, 42, 13]].forEach(([x, y, r]) => { circle(c, x, y, r); c.fill(); }); c.beginPath(); c.roundRect(14, 38, 98, 18, 9); c.fill(); });
+  tex(scene, 'rays', 256, 256, (c) => {
+    const gr = c.createRadialGradient(128, 128, 10, 128, 128, 126); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr;
+    for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; c.beginPath(); c.moveTo(128, 128); c.arc(128, 128, 126, a, a + TAU / 24); c.closePath(); c.fill(); }
+  });
   tex(scene, 'seed', 24, 26, (c) => drawSeed(c, 12, 13, 9));
   ic('ic_kill', '#ffffff', (c) => drawSlime(c, 22, 24, 11, '#9ee6c4', { shadow: false, lw: 2 }));
 }

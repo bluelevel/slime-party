@@ -1,11 +1,11 @@
 // 첫 화면
-import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
+import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, tile, fmtTime, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
 import { Update } from '../update.js';
 import { BIG } from '../art.js';
-import { CHARS, TUNE } from '../data.js';
+import { CHARS, TUNE, UPGRADES } from '../data.js';
 import { RunSave } from '../run.js';
 import { Account } from '../account.js';
 
@@ -17,31 +17,31 @@ export class Title extends Phaser.Scene {
     setupCam(this);
     this.cameras.main.setBackgroundColor('#fdf1dc');
     const { w, h } = viewSize(this);
-    this.tiles = [];
-    for (let x = 0; x < w + 256; x += 256) for (let y = 0; y < h + 256; y += 256) this.tiles.push(this.add.image(x, y, 'ground').setOrigin(0).setScale(TS));
-
-    // 떠다니는 슬라임들
-    const kinds = ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry', 'slime_twin', 'slime_bomb', 'slime_spit'];
-    for (let i = 0; i < 12; i++) {
-      const x = Math.random() * w, y = h * 0.45 + Math.random() * h * 0.5;
-      const s = this.add.image(x, y, kinds[i % kinds.length]).setScale(TS * (0.9 + Math.random() * 0.5)).setDepth(y);
-      this.tweens.add({ targets: s, y: y - 8, scaleY: s.scaleY * 0.9, yoyo: true, repeat: -1, duration: 420 + Math.random() * 300, ease: 'Sine.easeInOut', delay: Math.random() * 400 });
-      this.tweens.add({ targets: s, x: x + (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random() * 50), yoyo: true, repeat: -1, duration: 2600 + Math.random() * 2000, ease: 'Sine.easeInOut' });
-    }
-
-    const cy = Math.max(SAFE.top + 120, h * 0.2);
-    const t1 = txt(this, w / 2, cy, '슬라임', 76, '#9ee6c4', { stroke: INK, st: 10 });
-    const t2 = txt(this, w / 2, cy + 78, '파티', 84, '#ff8fab', { stroke: INK, st: 10 });
-    [t1, t2].forEach((t, i) => this.tweens.add({ targets: t, angle: i ? 3 : -3, y: t.y - 6, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut', delay: i * 300 }));
-    txt(this, w / 2, cy + 142, `5분만 버텨라, ${(CHARS[Prog.d.char] || CHARS.chick).name}!`, 22, INK);
-
     const ch = CHARS[Prog.d.char] || CHARS.chick;
+    const cy = Math.max(SAFE.top + 120, h * 0.2), by = h - SAFE.bottom - 205;
     // 글자와 시작 버튼 사이에 들어가는 만큼만 크게 (작은 폰에서 글자를 가리지 않게)
-    const by = h - SAFE.bottom - 205;
     const gapT = cy + 162, gapB = by - 46, size = Math.min(2.6, (gapB - gapT - 14) / 54);
-    const chick = this.add.image(w / 2, Phaser.Math.Clamp(h * 0.5, gapT + 14 + size * 27, gapB - size * 27), ch.tex + '_big').setScale(TS * size / BIG).setDepth(h);
-    this.tweens.add({ targets: chick, y: chick.y - 14, scaleY: TS * size / BIG * 1.06, yoyo: true, repeat: -1, duration: 520, ease: 'Sine.easeInOut' });
-    this.time.addEvent({ delay: 2600, loop: true, callback: () => { chick.setTexture(ch.tex + '_big_blink'); this.time.delayedCall(130, () => chick.setTexture(ch.tex + '_big')); } });
+    const birdY = Phaser.Math.Clamp(h * 0.5, gapT + 14 + size * 27, gapB - size * 27);
+    this.scenery(w, h, birdY + size * 6, birdY + size * 24);
+
+    // 제목: 글자마다 색이 다르고 따로 통통 튄다
+    [['슬라임', 74, 72, cy, ['#9ee6c4', '#ffd84a', '#8ecbff']], ['파티', 86, 84, cy + 78, ['#ff8fab', '#ffb37a']]].forEach(([word, fs, gap, y, cols], r) => [...word].forEach((s, i) => {
+      const t = txt(this, w / 2 + (i - (word.length - 1) / 2) * gap, y, s, fs, cols[i], { stroke: INK, st: 11 }).setDepth(2).setAngle((i % 2 ? 1 : -1) * 4).setScale(0);
+      this.tweens.add({ targets: t, scale: 1, duration: 420, delay: 60 + (r * 3 + i) * 70, ease: 'Back.easeOut' });
+      this.tweens.add({ targets: t, y: y - 9, angle: -t.angle, yoyo: true, repeat: -1, duration: 760, delay: 500 + (r * 3 + i) * 130, ease: 'Sine.easeInOut' });
+    }));
+    txt(this, w / 2, cy + 142, `10분만 버텨라, ${ch.name}!`, 22, INK, { stroke: '#fffaf0', st: 6 }).setDepth(2);
+
+    // 주인공과 친구들 (열린 친구는 옆에 같이 서 있다)
+    const bird = (c, x, y, k, d) => {
+      const s = TS * k / BIG, im = this.add.image(x, y, c.tex + '_big').setScale(s).setDepth(h + d);
+      this.add.image(x, y + k * 23, 'shadow').setScale(TS * k * 0.85, TS * k * 0.8).setDepth(h - 1);
+      this.tweens.add({ targets: im, y: y - 5.4 * k, scaleY: s * 1.06, yoyo: true, repeat: -1, duration: 520, delay: d ? 0 : Math.random() * 400, ease: 'Sine.easeInOut' });
+      this.time.addEvent({ delay: 2300 + Math.random() * 900, loop: true, callback: () => { im.setTexture(c.tex + '_big_blink'); this.time.delayedCall(130, () => im.setTexture(c.tex + '_big')); } });
+    };
+    Object.values(CHARS).filter((c) => c !== ch && Prog.d.chars.includes(Object.keys(CHARS).find((k) => CHARS[k] === c)))
+      .forEach((c, i) => bird(c, w / 2 + (i % 2 ? 1 : -1) * size * 42, birdY + size * 8, size * 0.62, 0));
+    bird(ch, w / 2, birdY, size, 1);
 
     // 하던 판이 있으면 이어서 하기. 너무 오래됐거나 이미 끝난 판이면 모이만 받는다
     let settled = null;
@@ -71,9 +71,11 @@ export class Title extends Phaser.Scene {
 
     // 아래 줄: 설정 / 둥지 / 순위표
     const bw = Math.min(124, (w - 48) / 3), gap = 8, row = by + 126;
-    const sb = button(this, w / 2 - bw - gap, row, bw, 46, '설정', 0x8ecbff, () => this.scene.launch('Settings'), 20, () => Sound.play('click'));
-    const nb = button(this, w / 2, row, bw, 46, '둥지', 0xff8fab, () => this.scene.launch('Nest'), 20, () => Sound.play('click'));
-    const rb = button(this, w / 2 + bw + gap, row, bw, 46, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: Prog.d.mode }), 20, () => Sound.play('click'));
+    const open = (key, data) => () => { Sound.play('click'); this.scene.launch(key, data); };
+    const canBuy = Object.keys(UPGRADES).some((id) => { const c = Prog.cost(id); return c !== null && Prog.d.coins >= c; });   // 살 수 있는 강화가 있으면 빨간 점
+    const sb = tile(this, w / 2 - bw - gap, row, bw, 62, 'ui_gear', '설정', 0x8ecbff, open('Settings'));
+    const nb = tile(this, w / 2, row, bw, 62, 'ui_nest', '둥지', 0xff8fab, open('Nest'), canBuy);
+    const rb = tile(this, w / 2 + bw + gap, row, bw, 62, 'ui_trophy', '순위표', 0xffc94d, () => open('Rank', { mode: Prog.d.mode })());
     [sb, nb, rb].forEach((b) => b.setDepth(h + 10));
 
     // 공유 (왼쪽 위, 황금 모이와 마주 보게)
@@ -109,6 +111,71 @@ export class Title extends Phaser.Scene {
     this.events.once('shutdown', () => this.scale.off('resize', this.onResize));
     Sound.music(false);
     if (Net.user && !Net.mine()) Net.onLogin();   // 로그인할 때 인터넷이 끊겨 계정 확인을 못 했으면 다시
+  }
+
+  // 배경: 폰 시계에 맞춘 하늘(아침·낮·노을·밤), 해·달, 구름, 언덕, 파티 깃발, 들판의 슬라임
+  // hz = 땅이 시작되는 높이, matY = 돗자리 가운데
+  scenery(w, h, hz, matY) {
+    const q = new URLSearchParams(location.search), hour = q.has('debug') && q.has('hour') ? +q.get('hour') : new Date().getHours();
+    const K = hour < 5 || hour >= 20 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : 'dusk';
+    const [topC, botC, far, near] = { dawn: [0xa8dcff, 0xffe9c9, 0xbfe8cf, 0xa9dfb0], day: [0x8ed3ff, 0xe3f7ff, 0xbdeccb, 0x9fe0a4], dusk: [0xb9a0f0, 0xffc9a3, 0xd9c6e8, 0xb8d9a8], night: [0x4a5399, 0xa79be0, 0x7480bd, 0x6f9f9c] }[K];
+    const g = this.add.graphics().setDepth(0);
+    g.fillGradientStyle(topC, topC, botC, botC, 1); g.fillRect(0, 0, w, hz + 20);
+    if (K === 'night') for (let i = 0; i < 34; i++) { const s = this.add.image(Math.random() * w, Math.random() * hz * 0.8, 'spark').setScale(TS * (0.3 + Math.random() * 0.5)).setAlpha(0.9); this.tweens.add({ targets: s, alpha: 0.25, yoyo: true, repeat: -1, duration: 700 + Math.random() * 1200 }); }
+    // 해·달
+    const sx = w * 0.82, sy = Math.max(SAFE.top + 130, h * 0.16);
+    const ray = this.add.image(sx, sy, 'rays').setScale(TS * 2.1).setTint(K === 'night' ? 0xfff6c2 : 0xfff3b0).setAlpha(K === 'night' ? 0.35 : 0.8);
+    this.tweens.add({ targets: ray, angle: 360, duration: 40000, repeat: -1 });
+    const sun = this.add.graphics();
+    sun.fillStyle(K === 'dusk' ? 0xffb37a : K === 'night' ? 0xfff3c4 : 0xffe27a, 1); sun.fillCircle(sx, sy, 27); sun.lineStyle(3, INKX, 1); sun.strokeCircle(sx, sy, 27);
+    if (K === 'night') { sun.fillStyle(0xeadfa4, 1); sun.fillCircle(sx - 9, sy - 6, 5); sun.fillCircle(sx + 9, sy + 8, 4); sun.fillCircle(sx + 7, sy - 11, 3); }
+    // 구름
+    for (let i = 0; i < 5; i++) {
+      const k = 0.5 + Math.random() * 0.6, y = SAFE.top + 70 + (hz - SAFE.top - 130) * (i / 5) + Math.random() * 20, c = this.add.image(0, y, 'ui_cloud').setScale(TS * k * 1.3).setAlpha(K === 'night' ? 0.35 : 0.85);
+      const T = 52000 / k, from = Math.random();
+      c.x = -80 + (w + 160) * from;
+      this.tweens.add({ targets: c, x: w + 80, duration: T * (1 - from), onComplete: () => this.tweens.add({ targets: c, x: { from: -80, to: w + 80 }, duration: T, repeat: -1 }) });
+    }
+    // 언덕 두 겹과 크림색 들판
+    const wave = (col, y0, amp, len, ph, line) => {
+      const pts = [];
+      for (let x = -8; x <= w + 8; x += 8) pts.push({ x, y: y0 - Math.sin(x / len + ph) * amp });
+      const H = this.add.graphics(); H.fillStyle(col, 1); H.fillPoints([...pts, { x: w + 8, y: h + 10 }, { x: -8, y: h + 10 }], true);
+      if (line) { H.lineStyle(3, INKX, line); H.strokePoints(pts, false); }
+      return (x) => y0 - Math.sin(x / len + ph) * amp;
+    };
+    wave(far, hz - 30, 24, 62, 0.6, 0.25);
+    const nearY = wave(near, hz - 6, 15, 88, 2.2, 0.45);
+    for (let i = 0; i < 7; i++) {   // 언덕 위 나무
+      const x = w * (i + 0.5) / 7 + (Math.random() - 0.5) * 20, y = nearY(x) + 2, r = 10 + Math.random() * 6, T = this.add.graphics();
+      T.fillStyle(0xc98f5a, 1); T.fillRect(x - 2.5, y - 8, 5, 12); T.fillStyle([0x7fcf97, 0xffb3c9, 0xffd98a][i % 3], 1); T.fillCircle(x, y - 8 - r * 0.8, r); T.lineStyle(2.5, INKX, 0.7); T.strokeCircle(x, y - 8 - r * 0.8, r);
+    }
+    wave(K === 'night' ? 0xe3dae6 : 0xfdf1dc, hz + 26, 6, 70, 0, 0.3);
+    const dots = this.add.graphics(); dots.fillStyle(K === 'night' ? 0xcfc4d8 : 0xf3dfbf, 1);
+    for (let i = 0; i < 60; i++) dots.fillCircle(Math.random() * w, hz + 44 + Math.random() * (h - hz - 44), 1.6 + Math.random() * 2);
+    for (let i = 0; i < 7; i++) { const y = hz + 56 + Math.random() * (h - hz - 90); this.add.image(w * ((i * 0.37 + Math.random() * 0.2) % 1), y, 'deco' + i % 5).setScale(TS * 0.7).setAlpha(0.9); }
+    // 돗자리
+    const mat = this.add.graphics(), mw = Math.min(w * 0.8, 320), mh = 62;
+    mat.fillStyle(INKX, 0.15); mat.fillEllipse(w / 2, matY + 5, mw, mh); mat.fillStyle(0xffc3d2, 1); mat.fillEllipse(w / 2, matY, mw, mh); mat.lineStyle(3, INKX, 1); mat.strokeEllipse(w / 2, matY, mw, mh);
+    mat.lineStyle(3, 0xffffff, 0.9); mat.strokeEllipse(w / 2, matY, mw - 20, mh - 16);
+    // 파티 깃발 두 줄
+    const B = this.add.graphics(), cols = [0xff8fab, 0xffd84a, 0x8ecbff, 0x9ee6c4, 0xc9b6ff];
+    for (const [y0, sag, n, k0] of [[SAFE.top + 54, 34, 11, 0], [SAFE.top + 88, 26, 9, 2]]) {
+      const at = (t) => ({ x: -10 + (w + 20) * t, y: y0 + Math.sin(t * Math.PI) * sag }), pts = [];
+      for (let i = 0; i <= 30; i++) pts.push(at(i / 30));
+      for (let i = 0; i < n; i++) { const a = at((i + 0.12) / n), b = at((i + 0.88) / n), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 24 }; B.fillStyle(cols[(i + k0) % 5], 1); B.fillTriangle(a.x, a.y, b.x, b.y, m.x, m.y); B.lineStyle(2, INKX, 0.8); B.strokeTriangle(a.x, a.y, b.x, b.y, m.x, m.y); }
+      B.lineStyle(3, INKX, 0.9); B.strokePoints(pts, false);
+    }
+    // 색종이
+    this.add.particles(0, -10, 'dot', { x: { min: 0, max: w }, speedY: { min: 18, max: 45 }, speedX: { min: -14, max: 14 }, lifespan: 15000, scale: { min: 0.4, max: 0.8 }, tint: cols, frequency: 500, advance: 9000 }).setDepth(1);
+    // 들판의 슬라임들
+    const kinds = ['slime_mint', 'slime_grape', 'slime_peach', 'slime_berry', 'slime_twin', 'slime_bomb', 'slime_spit', 'slime_gold'];
+    for (let i = 0; i < 12; i++) {
+      const x = Math.random() * w, y = hz + 60 + Math.random() * (h - hz - 80);
+      const s = this.add.image(x, y, kinds[i % kinds.length]).setScale(TS * (0.9 + Math.random() * 0.5)).setDepth(y);
+      this.tweens.add({ targets: s, y: y - 8, scaleY: s.scaleY * 0.9, yoyo: true, repeat: -1, duration: 420 + Math.random() * 300, ease: 'Sine.easeInOut', delay: Math.random() * 400 });
+      this.tweens.add({ targets: s, x: x + (Math.random() < 0.5 ? -1 : 1) * (30 + Math.random() * 50), yoyo: true, repeat: -1, duration: 2600 + Math.random() * 2000, ease: 'Sine.easeInOut' });
+    }
   }
 
   // 지난 판 정산 알림

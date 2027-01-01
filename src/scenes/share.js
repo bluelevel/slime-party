@@ -1,10 +1,10 @@
 // 공유 창: 주소 복사(기본) + 카카오톡 등 다른 앱으로 보내기. 첫 화면과 결과 화면 위에 뜬다
 // data.text: 공유 창으로 보낼 글 (결과 화면이면 기록이 들어감)
-import { INK, INKX, setupCam, viewSize, txt, button } from '../ui.js';
+import { INK, INKX, setupCam, viewSize, txt, button, panel } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Share, gameUrl } from '../share.js';
 
-export const DEFAULT_TEXT = '슬라임 파티: 5분만 버텨라, 삐약이! 같이 해요';
+export const DEFAULT_TEXT = '슬라임 파티: 10분만 버텨라, 삐약이! 같이 해요';
 
 export class ShareScene extends Phaser.Scene {
   constructor() { super('Share'); }
@@ -13,18 +13,11 @@ export class ShareScene extends Phaser.Scene {
     setupCam(this);
     const text = (data && data.text) || DEFAULT_TEXT;
     const { w, h } = viewSize(this);
-    const dim = this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.6).setOrigin(0).setInteractive();
-    dim.on('pointerup', () => this.close());
     const can = Share.canShare();
     const pw = Math.min(w - 40, 360), ph = can ? 344 : 280, px = w / 2, top = (h - ph) / 2;
-    const g = this.add.graphics();
-    g.fillStyle(INKX, 0.25); g.fillRoundedRect(px - pw / 2, top + 8, pw, ph, 28);
-    g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(px - pw / 2, top, pw, ph, 28);
-    g.lineStyle(4, INKX, 1); g.strokeRoundedRect(px - pw / 2, top, pw, ph, 28);
+    const P = panel(this, { pw, ph, top, title: '친구에게 알려 주기', size: 25, color: 0x8fdcb4, icon: 'ui_mail' });
+    P.dim.on('pointerup', () => this.close());
     this.add.zone(px, top + ph / 2, pw, ph).setInteractive();   // 창 안을 눌러도 닫히지 않게
-    const title = txt(this, px, top + 42, '친구에게 알려 주기', 28, '#ff8fab', { stroke: INK, st: 6 });
-    title.setScale(0.5);
-    this.tweens.add({ targets: title, scale: 1, duration: 320, ease: 'Back.easeOut' });
 
     // 주소 상자
     const url = gameUrl().replace(/^https?:\/\//, '');

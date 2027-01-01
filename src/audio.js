@@ -62,6 +62,7 @@ const SFX = {
   pick: () => { tone('sine', 660, 1320, 0.12, 0.16); tone('triangle', hz(12), hz(12), 0.2, 0.1, 0.08); },
   hurt: () => { tone('square', 320, 90, 0.2, 0.08); noise(0.1, 900, 0.12); },
   boom: () => { noise(0.35, 900, 0.3); tone('sine', 140, 45, 0.3, 0.25); },
+  zap: () => { noise(0.16, 3200, 0.16, 0, 'highpass'); tone('square', 900, 110, 0.14, 0.05); },
   warn: () => [0, 1, 2].forEach((i) => { tone('square', 880, 880, 0.12, 0.06, i * 0.3); tone('square', 660, 660, 0.12, 0.06, i * 0.3 + 0.15); }),
   jump: () => tone('sine', 200, 600, 0.35, 0.12),
   thud: () => { tone('sine', 110, 32, 0.45, 0.45); noise(0.3, 500, 0.35); },
@@ -72,7 +73,7 @@ const SFX = {
   clear: () => [0, 4, 7, 12, 9, 12, 16, 19, 24].forEach((s, i) => tone('triangle', hz(s), hz(s), 0.25, 0.14, i * 0.11)),
   over: () => [7, 4, 0, -5].forEach((s, i) => tone('triangle', hz(s), hz(s) * 0.97, 0.3, 0.13, i * 0.18)),
 };
-const GAP = { hit: 40, pop: 35, shoot: 60, gem: 30, boom: 80 };
+const GAP = { hit: 40, pop: 35, shoot: 60, gem: 30, boom: 80, zap: 70, jump: 60, pick: 40 };
 
 // 배경음: 분위기(mood)마다 곡이 다르다. chords는 마디마다 화음, mel은 8분음표 멜로디(-99 쉼)
 const _ = -99;

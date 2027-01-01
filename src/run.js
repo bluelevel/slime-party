@@ -2,9 +2,10 @@
 // 저장은 save.data.run 한 칸. 만들고 되살리는 건 game.js의 snapshot()·restore()
 import { save } from './ui.js';
 import { Prog } from './prog.js';
-import { CHARS } from './data.js';
+import { CHARS, CLEAR_TIME } from './data.js';
 import { Net, scoreOf } from './net.js';
 
+const RUN_V = 2;               // 저장 모양. 규칙이 크게 바뀌면 올린다 (옛 모양은 이어서 하지 않고 정산만)
 const KEEP = 24 * 3600 * 1000;   // 하루가 지나면 이어서 할 수 없고 정산만 한다
 
 export const RunSave = {
@@ -12,10 +13,10 @@ export const RunSave = {
 
   get() {
     const r = save.data.run;
-    return r && typeof r === 'object' && r.v === 1 && CHARS[r.ch] && r.t > 0 ? r : null;
+    return r && typeof r === 'object' && r.v <= RUN_V && CHARS[r.ch] && r.t > 0 ? r : null;
   },
-  canResume() { const r = this.get(); return !!r && !r.over && Date.now() - r.at < KEEP; },
-  write(r) { save.data.run = { v: 1, at: Date.now(), ...r }; save.write(); },
+  canResume() { const r = this.get(); return !!r && r.v === RUN_V && !r.over && Date.now() - r.at < KEEP; },
+  write(r) { save.data.run = { v: RUN_V, at: Date.now(), ...r }; save.write(); },
   clear() { if (save.data.run) { save.data.run = null; save.write(); } },
   take() { const r = this.resuming && this.canResume() ? this.get() : null; this.resuming = false; return r; },
 
@@ -23,7 +24,7 @@ export const RunSave = {
   settle() {
     const r = this.get();
     if (!r) { this.clear(); return null; }
-    const out = commitRun({ time: Math.min(r.t, 300), kills: r.kills, level: r.level, won: !!r.won, mode: r.mode, bosses: r.bossKills, king: r.kingDown,
+    const out = commitRun({ time: Math.min(r.t, CLEAR_TIME), kills: r.kills, level: r.level, won: !!r.won, mode: r.mode, bosses: r.bossKills, king: r.kingDown, bonus: r.bonus,
       weapons: r.weapons, passives: r.passives, seen: r.seen });
     if (Net.user) Net.upload(r.mode);
     return out;

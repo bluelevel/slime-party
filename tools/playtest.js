@@ -61,7 +61,7 @@ fs.mkdirSync(out, { recursive: true });
     await p.goto(BASE + '/');
     await wait(1200);
     await shot('01-title');
-    await p.mouse.click(206, 915 - 170);           // 시작하기
+    await p.mouse.click(206, 915 - 205);           // 시작하기
     await wait(900);
     let levelShot = false, n = 0;
     const t0 = Date.now();
@@ -101,7 +101,7 @@ fs.mkdirSync(out, { recursive: true });
 
   if (mode === 'late') {
     // 후반 물량과 프레임, 그리고 그대로 서 있다가 쓰러지는 흐름
-    await p.goto(BASE + '/?debug&play&t=235&lv=4');
+    await p.goto(BASE + '/?debug&play&t=475&lv=8');
     await wait(1500);
     for (let i = 0; i < 6; i++) { await steer(2500); while (await pickCard(1)); }
     await shot('06-late');
@@ -221,7 +221,8 @@ fs.mkdirSync(out, { recursive: true });
           const [maxUp, heal] = (desc.match(/\d+/g) || []).map(Number);
           out.push([g.p.maxHp - max0 === maxUp && g.p.hp - hp0 === heal, `${PASSIVES[id].name}: 설명 ${desc} / 실제 최대 +${g.p.maxHp - max0}, 회복 ${g.p.hp - hp0}`]);
         } else if (id === 'honey') {
-          out.push([g.regen > regen0, `${PASSIVES[id].name}: 체력 회복이 생김`]);
+          const want = +desc.match(/체력 ([\d.]+)씩/)[1];
+          out.push([Math.abs(g.regen - regen0 - want) < 1e-6, `${PASSIVES[id].name}: 설명 ${desc} / 실제 ${(g.regen - regen0).toFixed(2)}`]);
         } else out.push([false, `${PASSIVES[id].name}: 검사 방법이 없음 (playtest.js에 추가 필요)`]);
       }
       g.passives = {}; g.recalc(); g.p.hp = g.p.maxHp;
@@ -244,8 +245,10 @@ fs.mkdirSync(out, { recursive: true });
             if (/빨리|자주/.test(d) && !(s.cd < prev.cd)) bad.push('간격이 줄지 않음');
             if (/빠르게/.test(d) && !(s.spd > prev.spd)) bad.push('회전이 빨라지지 않음');
             if (/넓|커|크게/.test(d) && !((s.r ?? s.area) > (prev.r ?? prev.area))) bad.push('범위가 늘지 않음');
+            if (/멀리/.test(d) && !(s.range > prev.range)) bad.push('거리가 늘지 않음');
             if (/느리게/.test(d) && lv > 1 && !(s.slow > prev.slow)) bad.push('느려짐이 늘지 않음');
           }
+          if (prev && !Object.keys(s).some((k) => s[k] !== prev[k])) bad.push('앞 레벨과 똑같음');
           out.push([!bad.length, `${W.name} Lv${lv}: ${d}${bad.length ? ' → ' + bad.join(', ') : ''}`]);
         }
       }
@@ -255,26 +258,26 @@ fs.mkdirSync(out, { recursive: true });
       const tries = () => { let n = 0; for (let i = 0; i < 40; i++) n += g.makeChoices().some((c) => c.kind === 'evo') ? 1 : 0; return n; };
       for (const id in DE.EVOS) {
         const E = DE.EVOS[id];
-        g.weapons = { [id]: 4 }; g.passives = { [E.need]: 1 }; const a = tries();
-        g.weapons = { [id]: 5 }; g.passives = {}; const b = tries();
+        g.weapons = { [id]: MAX_LV - 1 }; g.passives = { [E.need]: 1 }; const a = tries();
+        g.weapons = { [id]: MAX_LV }; g.passives = {}; const b = tries();
         g.passives = { [E.need]: 1 }; const c = tries();
-        g.pending = 1; g.inLevelUp = true; g.applyChoice({ kind: 'evo', id, lv: 5 });
-        const s = weaponStats(id, DE.EVO_LV), s5 = weaponStats(id, 5), d = tries();
-        const num = { star: [s.count, s.pierce], heart: [s.n + s.n2], bubble: [s.wave], rocket: [s.count, s.bursts] }[id];
+        g.pending = 1; g.inLevelUp = true; g.applyChoice({ kind: 'evo', id, lv: MAX_LV });
+        const s = weaponStats(id, DE.EVO_LV), s5 = weaponStats(id, MAX_LV), d = tries();
+        const num = { star: [s.count, s.pierce], heart: [s.n + s.n2], bubble: [s.wave], rocket: [s.count, s.bursts], cloud: [s.count, s.chain], petal: [s.count] }[id];
         const said = (E.desc.match(/\d+/g) || []).map(Number);
         out.push([a === 0 && b === 0 && c === 40 && d === 0 && g.weapons[id] === DE.EVO_LV && s.dmg > s5.dmg && said.join() === num.join(),
           `진화 ${WEAPONS[id].name} + ${PASSIVES[E.need].name} → ${E.name}: ${E.desc} (실제 ${num.join('/')})`]);
       }
-      // 진화 무기 넷을 실제로 돌려서 둘레 슬라임이 다치는지
+      // 진화 무기를 하나씩 실제로 돌려서 둘레 슬라임이 다치는지
       for (const id in DE.EVOS) {
-        clear(); g.weapons = { [id]: DE.EVO_LV }; g.passives = {}; g.recalc(); g.ws.star.cd = g.ws.rocket.cd = g.ws.bubble.cd = 0; g.ws.bubble.wave = 0.1;
+        clear(); g.weapons = { [id]: DE.EVO_LV }; g.passives = {}; g.recalc(); g.ws.star.cd = g.ws.rocket.cd = g.ws.bubble.cd = g.ws.cloud.cd = g.ws.petal.cd = 0; g.ws.bubble.wave = 0.1;
         const es = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, e = g.spawnEnemy('peach', g.p.x + Math.cos(a) * 95, g.p.y + Math.sin(a) * 95); e.hp = e.maxHp = 1e6; es.push(e); }
         const sec = id === 'rocket' ? 5 : 2;   // 폭죽은 무작위로 골라 쏘아서 두 번 쏠 때까지 본다
         for (let i = 0; i < sec * 30; i++) { g.buildGrid(); g.updateWeapons(1 / 30); }
         const hurt = es.filter((e) => e.hp < 1e6).length, sum = Math.round(es.reduce((n, e) => n + 1e6 - e.hp, 0));
         out.push([hurt >= (id === 'star' ? 5 : 8), `진화 ${DE.EVOS[id].name}: ${sec}초 동안 12마리 중 ${hurt}마리, 피해 ${sum}`]);
       }
-      clear(); g.rockets.forEach((r) => r.img.destroy()); g.rockets.length = 0; g.bursts.length = 0;
+      clear(); g.rockets.forEach((r) => r.img.destroy()); g.rockets.length = 0; g.bursts.length = 0; g.petals.forEach((r) => r.img.destroy()); g.petals.length = 0;
       g.shots.forEach((x) => { x.dead = true; }); g.updateShots(0);
       g.weapons = keepW; g.passives = keepP; g.recalc(); g.pending = 0; g.banner = null;
 
@@ -284,16 +287,16 @@ fs.mkdirSync(out, { recursive: true });
       const { Prog } = await import('/src/prog.js');
       const D = await import('/src/data.js');
       await Net.signIn();
-      save.data.bestRun = { time: 300.7, kills: 10, level: 9, won: false, power: 3 }; save.data.sent = {};
+      save.data.bestRun = { time: 600.7, kills: 10, level: 9, won: false, power: 3 }; save.data.sent = {};
       const rank = await Net.upload('normal');
       const mine = await Net.getDoc(COL.normal, Net.user.uid);
-      out.push([mine && mine.score === 300 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
+      out.push([mine && mine.score === 600 * 100000 + 10 && mine.score === scoreOf(mine), `순위표: 점수 = 버틴 초 × 100000 + 처치 수 (${mine && mine.score})`]);
       const above = (await Net.top(50, 'normal')).filter((d) => d.score > mine.score).length;
       out.push([rank === above + 1, `순위표: 내 순위 ${rank}위 (내 위에 ${above}명)`]);
       save.data.bestRun = { time: 120, kills: 999, level: 5, won: false, power: 9 };
       await Net.upload('normal');
       out.push([(await Net.getDoc(COL.normal, Net.user.uid)).score === mine.score, '순위표: 더 나쁜 기록으로 덮어쓰지 않음']);
-      out.push([mine.name.length <= 10 && mine.time <= 300 && Number.isInteger(mine.kills) && Number.isInteger(mine.level) && mine.power === 3, '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 5분 이하, 정수, 강화 단계)']);
+      out.push([mine.name.length <= 10 && mine.time <= 600 && Number.isInteger(mine.kills) && Number.isInteger(mine.level) && mine.power === 3, '순위표: 올리는 값이 Firestore 규칙 범위 안 (이름 10자, 10분 이하, 정수, 강화 단계)']);
       save.data.bestRunHard = { time: 50, kills: 70, level: 4, won: false, power: 3 };
       await Net.upload('hard');
       const hardMine = await Net.getDoc(COL.hard, Net.user.uid);
@@ -320,13 +323,13 @@ fs.mkdirSync(out, { recursive: true });
       out.push([Prog.cost('revive') === null && !Prog.buy('revive') && Prog.d.coins === 9999, '강화 사기: 최대 단계면 더 못 삼']);
 
       // 8) 황금 모이와 해금
-      const r1 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'normal' });
-      const r2 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'hard' });
-      out.push([r1 === 30 + 20 + 60 + 50 && r2 === Math.round(r1 * 1.5), `황금 모이: 5분 클리어·400마리·보스 3 = ${r1}개, 어려움 ${r2}개`]);
-      const rk = D.coinReward({ time: 300, kills: 400, bosses: 3, king: true, won: true, mode: 'normal' });
+      const r1 = D.coinReward({ time: 600, kills: 400, bosses: 3, won: true, mode: 'normal' });
+      const r2 = D.coinReward({ time: 600, kills: 400, bosses: 3, won: true, mode: 'hard' });
+      out.push([r1 === 60 + 10 + 60 + 80 && r2 === Math.round(r1 * 1.5), `황금 모이: 10분 클리어·400마리·보스 3 = ${r1}개, 어려움 ${r2}개`]);
+      const rk = D.coinReward({ time: 600, kills: 400, bosses: 3, king: true, won: true, mode: 'normal' });
       g.bossKills = 0; g.kingDown = false;
       g.spawnBoss(BOSSES[1]); g.killEnemy(g.boss); const k0 = g.kingDown;
-      g.spawnBoss(BOSSES[2]); g.killEnemy(g.boss); const k1 = g.kingDown;
+      g.spawnBoss(BOSSES.at(-1)); g.killEnemy(g.boss); const k1 = g.kingDown;
       g.gems.forEach((x) => { x.img.setVisible(false); g.gemPool.push(x); }); g.gems.length = 0;
       g.items.forEach((x) => x.img.destroy()); g.items.length = 0;
       clear(); g.pending = 0; g.bossKills = 0; g.kingDown = false;
@@ -363,7 +366,7 @@ fs.mkdirSync(out, { recursive: true });
       // 11) 서버 밸런스 값(Remote Config): 모이 배수, 슬라임 체력 배수, 강화 가격 배수가 실제로 적용되는지
       const T = D.TUNE, keep = { ...T };
       T.coin_mult = 2; T.upgrade_cost_mult = 2;
-      const rc1 = D.coinReward({ time: 300, kills: 400, bosses: 3, won: true, mode: 'normal' }), cost2 = D.upgradeCost('hp', 0);
+      const rc1 = D.coinReward({ time: 600, kills: 400, bosses: 3, won: true, mode: 'normal' }), cost2 = D.upgradeCost('hp', 0);
       Object.assign(T, keep);
       out.push([rc1 === r1 * 2 && cost2 === D.upgradeCost('hp', 0) * 2, `서버 값: 모이 2배 → ${rc1}개, 강화 가격 2배 → ${cost2}`]);
       const hp1 = g.spawnEnemy('mint', home.x + 400, home.y).maxHp;
@@ -400,7 +403,7 @@ fs.mkdirSync(out, { recursive: true });
       const missing = need.filter((k) => !T.exists(k));
       out.push([!missing.length, `모션 그림 ${need.length}장 준비${missing.length ? ' → 없음: ' + missing.join(', ') : ''}`]);
       // 실제 시간 대신 프레임을 직접 돌린다 (레벨 업 창이 떠서 게임이 멈춰도 결과가 같게)
-      const run = (sec) => { for (let i = 0; i < sec / 0.03; i++) g.update(0, 30); };
+      const run = (sec) => { for (let i = 0; i < sec / 0.03; i++) { g.slowMo = 0; g.update(0, 30); } };   // 앞 검사의 '잠깐 느리게'가 남지 않게
       const tex = () => g.pImg.texture.key;
       const hud = G.scene.getScene('Hud'), seen = new Set();
       hud.joy = { x: 0, y: 0 }; g.p.hurtT = 0; g.p.blink = 3; run(0.1);
@@ -539,7 +542,7 @@ fs.mkdirSync(out, { recursive: true });
       return { result: G.scene.isActive('Result'), coins: d.prog?.coins || 0, best: d.bestTime, cause: G.scene.getScene('Game').cause };
     });
     results.push([asked === '여기서 그만할까요?' && resumed, '그만하기: 먼저 물어보고, 계속하기를 누르면 이어서 함']);
-    results.push([q.result && q.coins - coins0 === 9 + 10 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개(첫 판 업적 10개 포함)와 기록(${Math.floor(q.best)}초)을 받음`]);
+    results.push([q.result && q.coins - coins0 === 7 + 10 && q.best >= 65 && q.cause === 'quit', `그만하기: 모이 +${q.coins - coins0}개(첫 판 업적 10개 포함)와 기록(${Math.floor(q.best)}초)을 받음`]);
 
     // 16) 이어서 하기: 판 도중 앱이 꺼져도(새로 고침) 레벨·무기·적까지 그대로, 멈춘 채로 시작
     await p.evaluate(() => localStorage.removeItem('slimeparty.v1'));
@@ -579,7 +582,7 @@ fs.mkdirSync(out, { recursive: true });
       const old = RunSave.canResume(); RunSave.clear();
       return { can, got: r.coins, once, twice: Prog.d.coins - c0, best: save.data.bestTime, old };
     });
-    results.push([st.can && st.got >= 23 && st.once === st.twice && st.best >= 130 && !st.old, `새로 시작: 하던 판 모이 +${st.got}을 한 번만 주고, 하루 지난 판은 이어서 못 함`]);
+    results.push([st.can && st.got >= 18 && st.once === st.twice && st.best >= 130 && !st.old, `새로 시작: 하던 판 모이 +${st.got}을 한 번만 주고, 하루 지난 판은 이어서 못 함`]);
 
     // 17) 계정마다 기록 따로: A가 로그아웃하고 B가 로그인해도 섞이지 않고, A가 돌아오면 그대로
     const ac = await p.evaluate(async () => {
@@ -655,20 +658,81 @@ fs.mkdirSync(out, { recursive: true });
       out.push([shown.length === 1 && shown[0] === '20', `피해 숫자: 연달아 맞으면 하나로 합침 (${shown.join(',')})`]);
       out.push([g.dmg.star === 20 && g.dmg.heart === 10, `무기별 피해: 남은 체력까지만 셈 (별 ${g.dmg.star}, 하트 ${g.dmg.heart})`]);
       // 보스 등장: 공중에서 떨어져 주인공 위쪽에 착지, 그 자리에 가만히 있으면 안 맞음. 곡이 바뀐다
-      reset(); g.spawnBoss(D.BOSSES[2]); g.bossEnter(g.boss); const b = g.boss, air = b.air; g.hitEnemy = g.hitEnemy; run(1.4);
+      reset(); g.spawnBoss(D.BOSSES.at(-1)); g.bossEnter(g.boss); const b = g.boss, air = b.air; g.hitEnemy = g.hitEnemy; run(1.4);
       out.push([air && !b.air && p2.hp === 1000 && Math.hypot(b.x - p2.x, b.y - p2.y) > 120, '보스 등장: 하늘에서 떨어지고, 가만히 있어도 착지에 안 맞음']);
       g.over = false; g.scene.resume(); await new Promise((r) => setTimeout(r, 300)); const m1 = Sound.moodNow; p2.hp = 1000;
       g.killEnemy(g.boss); const slow = g.slowMo > 0; await new Promise((r) => setTimeout(r, 300)); const m2 = Sound.moodNow;
       out.push([m1 === 'king' && m2 === 'play' && slow && g.seen.boss3 === 1, `보스 음악: ${m1} → 물리치면 ${m2}, 잠깐 느리게`]);
       g.scene.pause(); g.scene.stop('LevelUp');
       const sky = (t) => { g.t = t; g.updateCamera(); return g.sky.visible ? g.sky.fillColor : 0xffffff; };
-      const s1 = sky(30), s2 = sky(150), s3 = sky(280);
+      const s1 = sky(30), s2 = sky(235), s3 = sky(420);
       out.push([s1 === 0xffffff && s2 === 0xffd9b5 && s3 !== s2 && g.flies[0].visible, '하늘빛: 낮 → 노을 → 밤(반딧불)']);
       const at = () => [...g.decos].map(([k, im]) => [k, im.x, im.y, im.texture.key].join()).sort().join('|'), d0 = at(); p2.x += 2000; g.updateCamera(); const d1 = at(); p2.x -= 2000; g.updateCamera();
       out.push([d0 === at() && d0 !== d1 && g.decos.size > 0, `땅 장식: 돌아오면 그대로 (${g.decos.size}개)`]);
       return out;
     });
     results.push(...nw);
+
+    // 19-2) 보스 기술, 쪼개지는 보스, 보물 슬라임, 칸 제한, 옛 저장
+    results.push(...await p.evaluate(async () => {
+      const D = await import('/src/data.js'), { RunSave } = await import('/src/run.js'), { save } = await import('/src/ui.js');
+      const g = window.__game.scene.getScene('Game'), p2 = g.p, out = [], home = { x: p2.x, y: p2.y };
+      g.over = false; g.t = 100; g.openLevelUp = () => { g.pending = 0; };
+      const reset = () => {
+        g.enemies.forEach((e) => e.alive && g.killEnemy(e, false)); g.compact(); g.buildGrid(); g.weapons = {}; g.recalc();
+        g.spits.forEach((s) => s.img.destroy()); g.spits = []; g.falls.forEach((f) => { f.warn.destroy(); f.img.destroy(); }); g.falls = [];
+        p2.x = home.x; p2.y = home.y; p2.hp = p2.maxHp = 1e4; p2.hurtCd = p2.safeT = 0;
+      };
+      const step = (sec, f) => { for (let i = 0; i < sec * 60; i++) { g.t += 1 / 60; g.updateEnemies(1 / 60); g.updateSpits(1 / 60); g.updateFalls(1 / 60); g.compact(); p2.hurtCd = Math.max(0, p2.hurtCd - 1 / 60); if (f) f(); } };
+      const moves = new Set(D.BOSSES.flatMap((b) => b.moves));
+      out.push([[...moves].every((m) => typeof g['boss_' + m] === 'function') && new Set(D.BOSSES.map((b) => b.moves.join())).size === D.BOSSES.length, `보스 ${D.BOSSES.length}마리: 기술 ${moves.size}가지, 순서가 모두 다름`]);
+      // 기술 하나만 쓰게 해서: 가만히 있으면 맞고, 알맞게 피하면 안 맞는다
+      const one = (move, dist, sec, dodge) => {
+        reset(); const def = D.BOSSES.find((b) => b.moves.includes(move)), e = g.spawnBoss(def, true);
+        e.x = p2.x; e.y = p2.y - dist; e.speed = 0; e.boss.def = { ...def, moves: [move], split: false, keep: 0 }; e.boss.timer = 0;
+        let used = ''; step(sec, () => { if (e.boss.state !== 'chase' && e.boss.state !== 'windup') used = used || e.boss.state; if (dodge) dodge(e); if (e.boss.state === 'chase' && used) e.boss.timer = 9; });
+        return { lost: Math.round(1e4 - p2.hp), used, n: g.enemies.length };
+      };
+      const side = (e) => { if (e.boss.state !== 'chase' && !(e.boss.move === 'slam' && e.boss.state === 'windup')) p2.x += p2.speed / 60; };   // 뛰어오른 뒤, 또는 길이 보인 뒤부터 옆으로
+      const far = () => { p2.x = Math.min(home.x + 330, p2.x + p2.speed / 60); };
+      for (const [m, d, sec, dodge] of [['slam', 160, 2, side], ['dash', 170, 2.6, side], ['fan', 170, 3, null], ['ring', 170, 4, null], ['spin', 120, 5, null], ['rain', 200, 2.6, far]]) {
+        const stay = one(m, d, sec), away = dodge ? one(m, d, sec, dodge) : null;
+        // 쏘는 기술은 방울 사이에 틈이 있으므로(몸 지름 + 방울보다 넓게) 부채꼴만 맞는지 본다
+        out.push([(m === 'ring' || m === 'spin' ? stay.used !== '' : stay.lost > 0) && (!away || away.lost === 0), `보스 기술 ${m}: 가만히 있으면 -${stay.lost}${away ? `, 걸어서 피하면 -${away.lost}` : ''}`]);
+      }
+      const sm = one('summon', 250, 1.2); out.push([sm.n === 7, `보스 기술 summon: 슬라임 ${sm.n - 1}마리를 부름`]);
+      // 쌍둥이 대왕: 절반에서 쪼개지고, 반쪽 둘을 다 잡아도 보스 보상은 한 번
+      reset(); g.bossKills = 0; g.seen = {};
+      const tw = g.spawnBoss(D.BOSSES.find((b) => b.split), true); tw.x = p2.x + 200; tw.hp = tw.maxHp * 0.49; step(0.1);
+      const two = g.enemies.filter((e) => e.boss), sum = two.reduce((n, e) => n + e.hp, 0);
+      const sn = JSON.parse(JSON.stringify(g.snapshot())).enemies.filter((r) => D.BOSSES[r[0]]).map((r) => r[5]).sort().join();
+      two.forEach((e) => g.killEnemy(e)); g.compact(); g.slowMo = 0;
+      out.push([two.length === 2 && g.bossKills === 1 && !g.boss && sum <= tw.boss.def.hp * D.hpScale(0) * 99 && sn === '1,2' && g.seen[tw.boss.def.tex] === 1, `쌍둥이 대왕: 둘로 쪼개지고 보상은 ${g.bossKills}번, 저장에도 반쪽 표시 (${sn})`]);
+      // 보물 슬라임: 안 다치고, 도망 다니고, 잡으면 모이, 놓치면 사라짐
+      reset(); g.bonus = 0; g.goldCome(); const gd = g.enemies.find((e) => e.type === 'gold'); gd.x = p2.x + 60; gd.y = p2.y; step(2);
+      const ran = Math.hypot(gd.x - p2.x, gd.y - p2.y), hp1 = p2.hp; g.killEnemy(gd); g.compact(); const b1 = g.bonus;
+      g.goldCome(); step(D.ENEMIES.gold.life + 0.5); const left = g.enemies.some((e) => e.type === 'gold');
+      const c0 = D.coinReward({ time: 100, kills: 0 }), c1 = D.coinReward({ time: 100, kills: 0, bonus: b1 });
+      out.push([ran > 120 && hp1 === 1e4 && b1 === D.ENEMIES.gold.coins && !left && g.bonus === b1 && c1 - c0 === b1, `보물 슬라임: 도망가고(${Math.round(ran)}), 잡으면 모이 +${c1 - c0}, 놓치면 사라짐`]);
+      // 칸 제한: 꽉 차면 새것은 안 나오고, 진화 짝만 예외
+      reset(); g.weapons = { star: 2, heart: 2, bubble: 2, rocket: D.MAX_LV }; g.passives = { boots: 1, feather: 1, magnet: 1, clover: 1, honey: 1 };
+      const got = new Set(); for (let i = 0; i < 300; i++) g.makeChoices().forEach((c) => { if (c.kind !== 'evo' && c.kind !== 'heal' && !c.lv) got.add(c.id); });
+      out.push([[...got].join() === 'power', `칸 제한: 무기 ${D.SLOTS.weapon}·능력 ${D.SLOTS.passive}칸이 차면 진화 짝만 새로 나옴 (${[...got].join()})`]);
+      // 새 무기 둘은 1레벨부터 맞는지
+      for (const id of ['cloud', 'petal']) {
+        reset(); g.weapons = { [id]: 1 }; g.passives = {}; g.recalc(); g.ws[id].cd = 0;
+        const e = g.spawnEnemy('berry', p2.x + 90, p2.y); e.hp = e.maxHp = 1e6; e.speed = 0;
+        for (let i = 0; i < 70; i++) { g.t += 1 / 60; g.buildGrid(); g.updateWeapons(1 / 60); }
+        const s = D.weaponStats(id, 1), hits = Math.round((1e6 - e.hp) / s.dmg);
+        out.push([id === 'petal' ? hits === 2 || hits === 3 : hits >= 1, `${D.WEAPONS[id].name} Lv1: 1.2초에 ${hits}번 맞음${id === 'petal' ? ' (갈 때 한 번, 올 때 한 번)' : ''}`]);
+      }
+      // 5분 판 시절 저장은 이어서 하지 않고 모이만
+      const keep = save.data.run;
+      RunSave.write({ ch: 'chick', mode: 'normal', t: 200, kills: 100, level: 9, weapons: { star: 5 }, passives: {} }); const okNew = RunSave.canResume(); save.data.run.v = 1;
+      const old = RunSave.canResume(), r = RunSave.settle(); save.data.run = keep;
+      out.push([okNew && !old && r && r.coins >= 20, `옛 저장: 이어서 하지 않고 모이 +${r && r.coins}`]);
+      return out;
+    }));
 
     // 20) 도감과 업적: 한 번만 주고, 옛 버전이 저장한 서버 진행을 받아와도 지워지지 않음
     const da = await p.evaluate(async () => {

@@ -1,6 +1,6 @@
 // 삐약이 둥지: 황금 모이로 영구 강화를 사고, 함께할 친구를 고르고, 도감과 업적을 본다
 import { UPGRADES, CHARS, DEX, ACHS, upgradeText } from '../data.js';
-import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button } from '../ui.js';
+import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Prog } from '../prog.js';
 import { Net } from '../net.js';
@@ -11,17 +11,10 @@ export class Nest extends Phaser.Scene {
   create(data) {
     setupCam(this);
     const { w, h } = viewSize(this);
-    this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.6).setOrigin(0).setInteractive();
     const pw = Math.min(w - 24, 390), ph = Math.min(h - SAFE.top - SAFE.bottom - 24, 720);
     const px = w / 2, top = SAFE.top + (h - SAFE.top - SAFE.bottom - ph) / 2, left = px - pw / 2;
     this.L = { pw, ph, px, top, left };
-    const g = this.add.graphics();
-    g.fillStyle(INKX, 0.25); g.fillRoundedRect(left, top + 8, pw, ph, 28);
-    g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(left, top, pw, ph, 28);
-    g.lineStyle(4, INKX, 1); g.strokeRoundedRect(left, top, pw, ph, 28);
-    const title = txt(this, px, top + 40, '삐약이 둥지', 34, '#ffd84a', { stroke: INK, st: 8 });
-    title.setScale(0.4);
-    this.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
+    panel(this, { pw, ph, top, title: '삐약이 둥지', color: 0xffa3ba, icon: 'ui_nest', headH: 60 });
 
     // 가진 모이
     this.coinG = this.add.graphics();
@@ -56,15 +49,17 @@ export class Nest extends Phaser.Scene {
     // 탭
     this.tabs.removeAll(true);
     const tw = (pw - 32) / 4, ty = top + 128;
-    [['upg', '강화'], ['chars', '친구들'], ['dex', '도감'], ['ach', '업적']].forEach(([id, label], i) => {
+    const face = CHARS[Prog.d.char] || CHARS.chick;
+    [['upg', '강화', 'ic_power'], ['chars', '친구들', face.tex], ['dex', '도감', 'ui_book'], ['ach', '업적', 'star2']].forEach(([id, label, icon], i) => {
       const x = left + 16 + i * tw, on = this.tab === id;
       const tg = this.add.graphics();
       tg.fillStyle(on ? 0xffc94d : 0xf1e4d2, 1); tg.fillRoundedRect(x + 3, ty - 20, tw - 6, 40, 20);
       tg.lineStyle(on ? 3 : 2, INKX, on ? 1 : 0.35); tg.strokeRoundedRect(x + 3, ty - 20, tw - 6, 40, 20);
-      const t = txt(this, x + tw / 2, ty, label, 20, on ? INK : '#9a827c');
+      const t = txt(this, x + tw / 2 + 11, ty, label, 17, on ? INK : '#9a827c'), ic = this.add.image(t.x - t.width / 2 - 12, ty, icon);
+      ic.setScale(21 / ic.height).setAlpha(on ? 1 : 0.55);
       const z = this.add.zone(x + tw / 2, ty, tw, 44).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => { if (this.tab !== id) { this.tab = id; Sound.play('click'); this.draw(); } });
-      this.tabs.add([tg, t, z]);
+      this.tabs.add([tg, ic, t, z]);
     });
 
     (this.loops || []).forEach((t) => t.remove());
@@ -76,7 +71,7 @@ export class Nest extends Phaser.Scene {
   // 도감: 만난 것만 보이고, 누르면 아래에 설명
   drawDex() {
     const { top, ph, left, pw } = this.L, dex = Prog.d.dex;
-    const cols = 4, rows = Math.ceil(DEX.length / cols), y0 = top + 158, infoH = 62;
+    const cols = 5, rows = Math.ceil(DEX.length / cols), y0 = top + 158, infoH = 62;
     const cw = (pw - 28) / cols, rh = Math.min(104, (ph - 158 - 70 - infoH) / rows);
     const g = this.add.graphics();
     this.body.add(g);

@@ -71,6 +71,73 @@ export function button(scene, x, y, w, h, label, fill, onClick, size = 26, play)
   return c;
 }
 
+// 메뉴 창: 어두운 바탕 + 물방울무늬 종이 + 색 머리띠(줄무늬·물결 끝) + 제목. 모든 창이 같이 쓴다
+// o: { pw, ph, top, title, color(머리띠), icon(머리띠 왼쪽 그림), size, titleY, headH, pop(톡 튀어나오기) }
+export function panel(scene, o) {
+  const { w, h } = viewSize(scene), px = w / 2, { pw, ph, top } = o, left = px - pw / 2, headH = o.headH || 58;
+  const dim = scene.add.rectangle(-40, -80, w + 80, h + 160, 0x2b1d1a, 0.6).setOrigin(0).setInteractive();
+  const g = scene.add.graphics();
+  g.fillStyle(INKX, 0.25); g.fillRoundedRect(left, top + 8, pw, ph, 28);
+  g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(left, top, pw, ph, 28);
+  g.fillStyle(0xf7ead6, 1);
+  for (let y = headH + 24, r = 0; y < ph - 14; y += 22, r++) for (let x = r % 2 ? 31 : 18; x < pw - 14; x += 26) g.fillCircle(left + x, top + y, 2.6);
+  // 머리띠
+  const n = Math.round(pw / 22), sw = pw / n;
+  g.fillStyle(o.color, 1); g.fillRoundedRect(left, top, pw, headH, { tl: 28, tr: 28, bl: 0, br: 0 });
+  for (let i = 0; i < n; i++) g.fillCircle(left + (i + 0.5) * sw, top + headH - 1, sw / 2);
+  g.fillStyle(0xffffff, 0.2);
+  for (let x = 30; x < pw - 50; x += 40) g.fillPoints([{ x: left + x + 16, y: top + 3 }, { x: left + x + 34, y: top + 3 }, { x: left + x + 14, y: top + headH }, { x: left + x - 4, y: top + headH }], true);
+  g.fillStyle(0xffffff, 0.85);
+  for (let i = 0; i < n; i++) g.fillCircle(left + (i + 0.5) * sw, top + headH + 1, 2);
+  g.lineStyle(4, INKX, 1); g.strokeRoundedRect(left, top, pw, ph, 28);
+  const title = txt(scene, px, top + (o.titleY || 36), o.title, o.size || 32, o.titleColor || '#ffffff', { stroke: INK, st: 8 });
+  title.setScale(0.4);
+  scene.tweens.add({ targets: title, scale: 1, duration: 380, ease: 'Back.easeOut' });
+  const extra = [];
+  if (o.icon) {   // 제목 양옆에 그림을 기울여 붙인다
+    const d = title.width / 2 + 30;
+    [-1, 1].forEach((s) => {
+      const im = scene.add.image(px + s * d, title.y, o.icon).setScale(TS * 1.05).setAngle(s * 12);
+      scene.tweens.add({ targets: im, angle: -s * 8, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.easeInOut' });
+      extra.push(im);
+    });
+  }
+  if (o.pop !== false) {
+    const cam = scene.cameras.main;
+    cam.setAlpha(0).setScroll(0, -26);
+    scene.tweens.add({ targets: cam, alpha: 1, scrollY: 0, duration: 200, ease: 'Quad.easeOut' });
+  }
+  return { dim, g, title, extra, px, left };
+}
+
+// 그림이 있는 네모 버튼 (첫 화면 아래 줄). badge가 참이면 빨간 점
+export function tile(scene, x, y, w, h, icon, label, fill, onClick, badge) {
+  const c = scene.add.container(x, y), g = scene.add.graphics();
+  const draw = (d) => {
+    g.clear();
+    g.fillStyle(INKX, 0.22); g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 20);
+    g.fillStyle(fill, 1); g.fillRoundedRect(-w / 2, -h / 2 + d, w, h, 20);
+    g.fillStyle(0xffffff, 0.35); g.fillRoundedRect(-w / 2 + 10, -h / 2 + 5 + d, w - 20, 9, 4.5);
+    g.lineStyle(3, INKX, 1); g.strokeRoundedRect(-w / 2, -h / 2 + d, w, h, 20);
+  };
+  draw(0);
+  const ic = scene.add.image(0, -11, icon).setScale(TS * 1.15), t = txt(scene, 0, h / 2 - 15, label, 17, '#ffffff', { stroke: INK, st: 4 });
+  const z = scene.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
+  let down = false;
+  const set = (v) => { down = v; draw(v ? 3 : 0); ic.y = v ? -8 : -11; };
+  z.on('pointerdown', () => set(true)); z.on('pointerout', () => set(false));
+  z.on('pointerup', () => { if (!down) return; set(false); onClick(); });
+  c.add([g, ic, t, z]);
+  if (badge) {
+    const b = scene.add.graphics().setPosition(w / 2 - 8, -h / 2 + 6);
+    b.fillStyle(0xff4d6d, 1); b.fillCircle(0, 0, 9); b.lineStyle(2.5, INKX, 1); b.strokeCircle(0, 0, 9); b.fillStyle(0xffffff, 1); b.fillCircle(-2.5, -2.5, 2.4);
+    scene.tweens.add({ targets: b, scale: 1.25, yoyo: true, repeat: -1, duration: 480, ease: 'Sine.easeInOut' });
+    c.add(b);
+  }
+  c.label = t;
+  return c;
+}
+
 // 받침이 있으면 '을', 없으면 '를'
 export const eul = (s) => s + ((s.charCodeAt(s.length - 1) - 0xac00) % 28 ? '을' : '를');
 

@@ -1,6 +1,6 @@
 // 화면 위 정보(경험치, 시간, 무기), 조이스틱, 일시정지
 import { PASSIVES, MAX_LV, xpNeed, weaponIcon, lvBadge } from '../data.js';
-import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime } from '../ui.js';
+import { TS, DPR, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Wake } from '../wake.js';
 
@@ -84,16 +84,16 @@ export class Hud extends Phaser.Scene {
   bossIntro(def) {
     const { w, h } = viewSize(this), y = h * 0.3;
     const c = this.add.container(w / 2, y), g = this.add.graphics();
-    g.fillStyle(0x2b1d1a, 0.6); g.fillRect(-w / 2, -48, w, 96);
-    g.fillStyle(def.color, 1); g.fillRect(-w / 2, -52, w, 5); g.fillRect(-w / 2, 47, w, 5);
+    g.fillStyle(0x2b1d1a, 0.6); g.fillRect(-w / 2, -50, w, 102);
+    g.fillStyle(def.color, 1); g.fillRect(-w / 2, -54, w, 5); g.fillRect(-w / 2, 50, w, 5);
     const size = Math.min(50, (w - 30) / def.name.length * 1.12);
-    const t = txt(this, 0, 10, def.name, size, '#' + def.color.toString(16).padStart(6, '0'), { stroke: INK, st: 9 });
-    const s = txt(this, 0, -30, def.king ? '마지막 보스!' : '보스 등장!', 19, '#ffffff', { stroke: INK, st: 5 });
+    const t = txt(this, 0, -10, def.name, size, '#' + def.color.toString(16).padStart(6, '0'), { stroke: INK, st: 9 });
+    const s = txt(this, 0, 32, (def.king ? '마지막 보스! ' : '') + def.tip, 19, '#ffffff', { stroke: INK, st: 5 });
     c.add([g, t, s]);
     c.setScale(1, 0); t.setScale(2.4).setAlpha(0);
     this.tweens.add({ targets: c, scaleY: 1, duration: 160 });
     this.tweens.add({ targets: t, scale: 1, alpha: 1, duration: 260, delay: 140, ease: 'Quad.easeIn' });
-    this.tweens.add({ targets: c, scaleY: 0, duration: 180, delay: 1700, onComplete: () => c.destroy() });
+    this.tweens.add({ targets: c, scaleY: 0, duration: 180, delay: 2100, onComplete: () => c.destroy() });
   }
 
   flashHurt() { this.hurtT = 0.35; }
@@ -107,16 +107,12 @@ export class Hud extends Phaser.Scene {
     this.g.saveRun();
     const { w, h } = viewSize(this);
     const m = this.add.container(0, 0);
-    const dim = this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.55).setOrigin(0).setInteractive();
     const pw = Math.min(w - 48, 330), ph = 330, px = w / 2, py = h / 2;
-    const panel = this.add.graphics();
-    panel.fillStyle(0xfff9ef, 1); panel.fillRoundedRect(px - pw / 2, py - ph / 2, pw, ph, 26);
-    panel.lineStyle(4, INKX, 1); panel.strokeRoundedRect(px - pw / 2, py - ph / 2, pw, ph, 26);
-    const title = txt(this, px, py - ph / 2 + 44, '잠깐 쉬는 중', 30);
+    const P = panel(this, { pw, ph, top: py - ph / 2, title: '잠깐 쉬는 중', size: 28, color: 0xb9a7ff, icon: 'ui_tea', pop: false });
     const b1 = button(this, px, py - 30, pw - 60, 60, '계속하기', 0x7bd88f, () => this.resumeGame(), 26);
     const b2 = button(this, px, py + 46, pw - 60, 56, '설정', 0x8ecbff, () => this.scene.launch('Settings'), 22, () => Sound.play('click'));
     const b3 = button(this, px, py + 118, pw - 60, 56, '그만하기', 0xff8fab, () => this.askQuit(), 22, () => Sound.play('click'));
-    m.add([dim, panel, title, b1, b2, b3]);
+    m.add([P.dim, P.g, P.title, ...P.extra, b1, b2, b3]);
     this.menu = m;
   }
 
@@ -131,9 +127,9 @@ export class Hud extends Phaser.Scene {
   // 그만하기 전에 한 번 더 묻는다 (잘못 눌러 판을 날리지 않게)
   askQuit() {
     const { w, h } = viewSize(this);
-    const m = this.menu, [dim, panel, title] = m.list;
+    const m = this.menu, [dim, bg, title] = m.list;
     m.list.slice(3).forEach((o) => o.destroy());
-    m.removeAll(); m.add([dim, panel, title]);
+    m.removeAll(); m.add([dim, bg, title]);
     title.setText('여기서 그만할까요?');
     const px = w / 2, py = h / 2, bw = Math.min(w - 48, 330) - 60;
     m.add([

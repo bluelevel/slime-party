@@ -1,10 +1,10 @@
 // 결과 화면
-import { PASSIVES, MAX_LV, CHARS, WEAPONS, EVOS, weaponIcon } from '../data.js';
-import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, fmtTime, save } from '../ui.js';
+import { PASSIVES, MAX_LV, CHARS, WEAPONS, EVOS, weaponIcon, lookOf } from '../data.js';
+import { TS, INK, INKX, SAFE, setupCam, viewSize, txt, button, panel, fmtTime, save } from '../ui.js';
 import { Sound } from '../audio.js';
 import { Net } from '../net.js';
 
-const WEAPON_COLOR = { star: 0xffd84a, heart: 0xffa3ba, bubble: 0xa5d6ff, rocket: 0xffb37a };
+const WEAPON_COLOR = { star: 0xffd84a, heart: 0xffa3ba, bubble: 0xa5d6ff, rocket: 0xffb37a, cloud: 0xc9b6ff, petal: 0xffc2e0 };
 
 export class Result extends Phaser.Scene {
   constructor() { super('Result'); }
@@ -12,19 +12,24 @@ export class Result extends Phaser.Scene {
   create(r) {
     setupCam(this);
     const { w, h } = viewSize(this);
-    this.add.rectangle(0, 0, w, h, 0x2b1d1a, 0.6).setOrigin(0).setInteractive();
     const pw = Math.min(w - 32, 380), ph = Math.min(600, h - 24), px = w / 2, py = h / 2;
     const top = py - ph / 2;
+    const ch = CHARS[r.char] || CHARS.chick, room = top > 110;
+    const P = panel(this, { pw, ph, top, title: r.won ? '클리어!' : r.quit ? '여기까지!' : '쓰러졌어요…', size: 40, titleY: 42, headH: 70, color: r.won ? 0xffc94d : r.quit ? 0x8ecbff : 0xb9a7ff, icon: r.won ? 'star2' : undefined });
+    if (r.won) {   // 뒤에서 빛이 돌고 색종이가 내린다
+      const ray = this.add.image(px, top, 'rays').setScale(TS * 5).setTint(0xffe9a0).setAlpha(0.5);
+      this.tweens.add({ targets: ray, angle: 360, duration: 24000, repeat: -1 });
+      this.children.moveBelow(ray, P.g);
+      const paper = this.add.particles(0, -10, 'spark', { x: { min: 0, max: w }, speedY: { min: 60, max: 130 }, speedX: { min: -20, max: 20 }, lifespan: 7000, scale: { min: 0.4, max: 0.8 }, rotate: { start: 0, end: 360 }, tint: [0xffd84a, 0xff8fab, 0x8ecbff, 0x9ee6c4], frequency: 130 });
+      this.children.moveBelow(paper, P.g);
+    }
+    if (room) {    // 창 위에 앉은 주인공
+      const look = lookOf(r.level), b = this.add.image(px, top + 6, ch.tex + (look ? '_t' + look : '') + (r.won || r.quit ? '' : '_hurt')).setOrigin(0.5, 0.86).setScale(TS * 1.7);
+      this.tweens.add({ targets: b, scaleY: b.scaleY * 1.07, yoyo: true, repeat: -1, duration: r.won ? 260 : 620, ease: 'Sine.easeInOut' });
+    }
     const g = this.add.graphics();
-    g.fillStyle(INKX, 0.25); g.fillRoundedRect(px - pw / 2, top + 8, pw, ph, 28);
-    g.fillStyle(0xfff9ef, 1); g.fillRoundedRect(px - pw / 2, top, pw, ph, 28);
-    g.lineStyle(4, INKX, 1); g.strokeRoundedRect(px - pw / 2, top, pw, ph, 28);
-
-    const title = txt(this, px, top + 52, r.won ? '클리어!' : r.quit ? '여기까지!' : '쓰러졌어요…', 42, r.won ? '#ffd84a' : '#ff8fab', { stroke: INK, st: 8 });
-    title.setScale(0.4);
-    this.tweens.add({ targets: title, scale: 1, duration: 420, ease: 'Back.easeOut' });
     const who = (CHARS[r.char] || CHARS.chick).name;
-    txt(this, px, top + 96, r.won ? (r.king ? `${who}가 슬라임 킹까지 물리쳤어요!` : `${who}가 5분을 버텼어요!`) : r.quit ? '모은 황금 모이는 잘 챙겼어요' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
+    txt(this, px, top + 98, r.won ? (r.king ? `${who}가 슬라임 킹까지 물리쳤어요!` : `${who}가 10분을 버텼어요!`) : r.quit ? '모은 황금 모이는 잘 챙겼어요' : '다음엔 더 오래 버텨 봐요', 19, '#7a625c');
     if (r.mode === 'hard') {
       const tag = txt(this, px + pw / 2 - 22, top + 24, '어려움', 15, '#ffffff', { stroke: '#e8557a', st: 5, ox: 1 });
       tag.setAngle(8);
@@ -52,7 +57,7 @@ export class Result extends Phaser.Scene {
     });
 
     // 무기마다 준 피해: 많은 순서로 막대
-    const dmg = r.dmg || {}, ws = Object.keys(r.weapons).sort((a, b) => (dmg[b] || 0) - (dmg[a] || 0));
+    const dmg = r.dmg || {}, ws = Object.keys(r.weapons).sort((a, b) => (dmg[b] || 0) - (dmg[a] || 0)).slice(0, 4);
     const sum = ws.reduce((n, id) => n + (dmg[id] || 0), 0), most = Math.max(1, ...ws.map((id) => dmg[id] || 0));
     const bx = px - pw / 2 + 58, bw0 = pw - 78, y0 = top + 272, bh = 31;
     ws.forEach((id, i) => {
@@ -81,7 +86,7 @@ export class Result extends Phaser.Scene {
     const achs = r.achs || [];
     const news = [...(r.unlocked || []), ...(achs.length ? [`업적 ${achs.length > 1 ? `${achs.length}개` : `'${achs[0]}'`} 달성! 모이 +${r.achCoins}`] : [])];
     news.forEach((msg, i) => {
-      const y = Math.max(SAFE.top + 26, top - 30) + i * 44;
+      const y = Math.max(SAFE.top + 26, top - (room ? 104 + 44 * (news.length - 1) : 30)) + i * 44;
       const t = txt(this, px, y, msg, 19, '#ffffff', { stroke: INK, st: 5 });
       const bg = this.add.graphics();
       const bw = Math.min(w - 20, t.width + 40);
@@ -105,7 +110,7 @@ export class Result extends Phaser.Scene {
     button(this, px, top + ph - 84, pw - 60, 58, '한 판 더!', 0x7bd88f, () => this.again(), 28, () => Sound.play('click'));
     // 아래 줄: 순위표 / 자랑하기(공유) / 처음으로
     const bw = (pw - 60 - 16) / 3, by = top + ph - 30;
-    const brag = r.won ? `슬라임 파티에서 5분을 버텼어요! ${r.kills}마리 물리침. 같이 해요`
+    const brag = r.won ? `슬라임 파티에서 10분을 버텼어요! ${r.kills}마리 물리침. 같이 해요`
       : `슬라임 파티에서 ${fmtTime(r.time)} 버티고 ${r.kills}마리 물리쳤어요! 같이 해요`;
     button(this, px - bw - 8, by, bw, 42, '순위표', 0xffc94d, () => this.scene.launch('Rank', { mode: this.mode }), 18, () => Sound.play('click'));
     button(this, px, by, bw, 42, '자랑하기', 0x8ecbff, () => this.scene.launch('Share', { text: brag }), 18, () => Sound.play('click'));
